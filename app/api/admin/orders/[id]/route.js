@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { authenticateAdminRequest } from '@/lib/auth';
-import { updateOrderStatus } from '@/lib/repository';
+import { deleteOrder, updateOrderStatus } from '@/lib/repository';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,6 +21,27 @@ export async function PATCH(request, context) {
     const status = Number(err?.status) || 400;
     return NextResponse.json(
       { error: status === 503 ? err.message : 'অর্ডার স্ট্যাটাস আপডেট করা যায়নি।' },
+      { status }
+    );
+  }
+}
+
+export async function DELETE(request, context) {
+  const admin = authenticateAdminRequest(request);
+  if (!admin) {
+    return NextResponse.json({ error: 'অনুমোদন প্রয়োজন।' }, { status: 401 });
+  }
+  try {
+    const { id } = await context.params;
+    const result = await deleteOrder(id);
+    if (!result.ok) {
+      return NextResponse.json({ error: result.error }, { status: result.status || 400 });
+    }
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    const status = Number(err?.status) || 500;
+    return NextResponse.json(
+      { error: status === 503 ? err.message : 'অর্ডার মুছে ফেলা যায়নি।' },
       { status }
     );
   }

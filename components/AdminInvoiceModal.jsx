@@ -154,7 +154,14 @@ export function AdminInvoiceModal({ order, settings, currencySymbol = '৳', onC
               {(order.items || []).map((item, idx) => (
                 <tr key={item.id || `${item.product_id}-${idx}`}>
                   <td className="tabular">{toBanglaDigits(idx + 1)}</td>
-                  <td>{item.product_name}</td>
+                  <td>
+                    {item.product_name}
+                    {item.size ? (
+                      <span className="tabular" style={{ marginLeft: '6px', fontSize: '12px', color: 'var(--ink-muted)' }}>
+                        (সাইজ: {toBanglaDigits(item.size)})
+                      </span>
+                    ) : null}
+                  </td>
                   <td className="is-right tabular">
                     {formatCurrency(item.unit_price, currencySymbol)}
                   </td>

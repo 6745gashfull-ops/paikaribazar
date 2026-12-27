@@ -9,7 +9,6 @@ import { ShimmerImage } from './ShimmerImage';
 import { HeroSlider } from './HeroSlider';
 import { MarqueeBanner } from './MarqueeBanner';
 import { ProductCartControl } from './ProductCartControl';
-import { ProductQuickViewModal } from './ProductQuickViewModal';
 import { TestimonialsCarousel } from './TestimonialsCarousel';
 import { HorizontalScroller } from './HorizontalScroller';
 import {
@@ -38,7 +37,6 @@ export function StorefrontClient({
   featuredReviews = [],
 }) {
   const [selectedCategoryId, setSelectedCategoryId] = useState(null);
-  const [quickViewProduct, setQuickViewProduct] = useState(null);
   const categoryShelfRef = useRef(null);
   const [shelfMetrics, setShelfMetrics] = useState({
     measured: false,
@@ -302,11 +300,10 @@ export function StorefrontClient({
 
                 return (
                   <article key={product.id} className="product-card">
-                    <button
-                      type="button"
-                      className="product-card-media-link product-card-media-btn"
-                      aria-label={`${product.name} — কুইক ভিউ দেখুন`}
-                      onClick={() => setQuickViewProduct(product)}
+                    <Link
+                      href={productHref}
+                      className="product-card-media-link"
+                      aria-label={`${product.name} — বিস্তারিত দেখুন`}
                     >
                       <ProductVisual
                         product={product}
@@ -317,7 +314,7 @@ export function StorefrontClient({
                           -{toBanglaDigits(discountPct)}% ছাড়
                         </span>
                       )}
-                    </button>
+                    </Link>
 
                     <div className="product-card-body">
                       <h3 className="product-card-title">
@@ -356,7 +353,10 @@ export function StorefrontClient({
                             </span>
                           </div>
 
-                          <ProductCartControl product={product} />
+                          <ProductCartControl
+                            product={product}
+                            href={productHref}
+                          />
                         </div>
                       </div>
                     </article>
@@ -381,7 +381,7 @@ export function StorefrontClient({
             <div className="info-strip-index">০১</div>
             <h3 className="info-strip-heading">সহজ গেস্ট অর্ডার</h3>
             <p className="info-strip-body">
-              কোনো অ্যাকাউন্ট তৈরি বা পাসওয়ার্ডের ঝামেলা নেই। পণ্য ব্যাগে নিন, নাম ও ঠিকানা দিন এবং
+              কোনো অ্যাকাউন্ট তৈরি বা পাসওয়ার্ডের ঝামেলা নেই। পণ্য কার্টে নিন, নাম ও ঠিকানা দিন এবং
               অর্ডার নিশ্চিত করুন।
             </p>
           </motion.div>
@@ -403,12 +403,6 @@ export function StorefrontClient({
           </motion.div>
         </motion.div>
       </section>
-
-      <ProductQuickViewModal
-        product={quickViewProduct}
-        currency={currency}
-        onClose={() => setQuickViewProduct(null)}
-      />
     </main>
   );
 }

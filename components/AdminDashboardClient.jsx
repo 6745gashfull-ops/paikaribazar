@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   BadgePercent,
   ChevronDown,
@@ -68,6 +69,7 @@ import {
   toBanglaDigits,
   validateAsciiSlugInput,
 } from '@/lib/commerce';
+import { getAdminTabHref, resolveAdminTabKey } from '@/lib/adminTabs';
 import { buildAdminHeaders } from '@/lib/adminClient';
 
 function downloadCsvFile(filename, csvContent) {
@@ -136,7 +138,9 @@ function formatBanglaDate(isoString) {
   }
 }
 
-export function AdminDashboardClient({ initialSettings }) {
+export function AdminDashboardClient({ initialSettings, initialTab = 'overview' }) {
+  const router = useRouter();
+  const pathname = usePathname();
   const [authStatus, setAuthStatus] = useState({
     loading: true,
     hasAdmin: true,
@@ -154,8 +158,22 @@ export function AdminDashboardClient({ initialSettings }) {
   const [authSubmitting, setAuthSubmitting] = useState(false);
 
   // Dashboard states
-  const [activeTab, setActiveTab] = useState('overview');
+  const pathTabSlug = pathname?.startsWith('/admin/')
+    ? pathname.slice('/admin/'.length).split('/')[0]
+    : '';
+  const resolvedPathTab = pathTabSlug ? resolveAdminTabKey(pathTabSlug) : null;
+  const activeTab =
+    (resolvedPathTab && ADMIN_NAV_BY_KEY[resolvedPathTab] ? resolvedPathTab : null) ||
+    (initialTab && ADMIN_NAV_BY_KEY[initialTab] ? initialTab : 'overview');
   const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  function setActiveTab(nextTab) {
+    if (!ADMIN_NAV_BY_KEY[nextTab]) return;
+    const href = getAdminTabHref(nextTab);
+    if (typeof window !== 'undefined' && window.location.pathname !== href) {
+      router.push(href);
+    }
+  }
   const [overview, setOverview] = useState(null);
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -204,6 +222,8 @@ export function AdminDashboardClient({ initialSettings }) {
   const [expandedOrderId, setExpandedOrderId] = useState(null);
   const [invoiceOrder, setInvoiceOrder] = useState(null);
   const [updatingOrderId, setUpdatingOrderId] = useState(null);
+  const [confirmDeleteOrderId, setConfirmDeleteOrderId] = useState(null);
+  const [deletingOrderId, setDeletingOrderId] = useState(null);
   const [selectedOrderIds, setSelectedOrderIds] = useState([]);
   const [bulkStatus, setBulkStatus] = useState('');
   const [bulkCourierNote, setBulkCourierNote] = useState('');
@@ -1047,6 +1067,30 @@ export function AdminDashboardClient({ initialSettings }) {
     }
   }
 
+  async function handleDeleteOrder(id) {
+    setDeletingOrderId(id);
+    try {
+      const { res, data, unauthorized } = await adminFetch(`/api/admin/orders/${id}`, {
+        method: 'DELETE',
+      });
+      if (unauthorized) return;
+      if (!res.ok) {
+        showToast('error', data?.error || 'অর্ডার মুছে ফেলা যায়নি।');
+        return;
+      }
+      setConfirmDeleteOrderId(null);
+      setExpandedOrderId((curr) => (curr === id ? null : curr));
+      setSelectedOrderIds((curr) => curr.filter((x) => x !== id));
+      setInvoiceOrder((curr) => (curr?.id === id ? null : curr));
+      showToast('ok', 'অর্ডার সফলভাবে মুছে ফেলা হয়েছে।');
+      await refreshDashboardData();
+    } catch {
+      showToast('error', 'নেটওয়ার্ক সমস্যা হয়েছে।');
+    } finally {
+      setDeletingOrderId(null);
+    }
+  }
+
   async function handleSaveSettings(e) {
     e.preventDefault();
     setSettingsSaving(true);
@@ -1764,7 +1808,17 @@ export function AdminDashboardClient({ initialSettings }) {
                               <div className="table-thumb">
                                 <ProductVisual product={p} compact sizes="48px" />
                               </div>
-                              <span style={{ fontWeight: 600 }}>{p.name}</span>
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                                <span style={{ fontWeight: 600 }}>{p.name}</span>
+                                {Array.isArray(p.sizes) && p.sizes.length > 0 && (
+                                  <span
+                                    className="tabular"
+                                    style={{ fontSize: '11.5px', color: 'var(--ink-muted)' }}
+                                  >
+                                    সাইজ: {p.sizes.map((sz) => toBanglaDigits(sz)).join(', ')}
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           </td>
                           <td className="tabular">{p.sku}</td>
@@ -2410,6 +2464,11 @@ export function AdminDashboardClient({ initialSettings }) {
                             onStatusChange={(next) => handleOrderStatusChange(ord.id, next)}
                             onSaveCourierNote={(note) => handleOrderNoteSave(ord.id, note)}
                             onPrintInvoice={() => setInvoiceOrder(ord)}
+                            confirmDelete={confirmDeleteOrderId === ord.id}
+                            deleting={deletingOrderId === ord.id}
+                            onRequestDelete={() => setConfirmDeleteOrderId(ord.id)}
+                            onCancelDelete={() => setConfirmDeleteOrderId(null)}
+                            onConfirmDelete={() => handleDeleteOrder(ord.id)}
                           />
                         );
                       })
@@ -2628,7 +2687,7 @@ export function AdminDashboardClient({ initialSettings }) {
                   </div>
                   <div className="field-group">
                     <label htmlFor="set_cta_label" className="field-label">
-                      ব্যাগ বাটনের লেখা
+                      কার্ট বাটনের লেখা
                     </label>
                     <input
                       id="set_cta_label"
@@ -3856,7 +3915,7 @@ function ReferralPayoutModal({
                 required
               />
               <span className="field-optional" style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>
-                একবার ব্যবহারযোগ্য, মেয়াদহীন এবং শুধু {String(row.referral_number || '')} নম্বরের চেকআউটে প্রযোজ্য হবে।
+                একবার ব্যবহারযোগ্য, মেয়াদহীন, ন্যূনতম অর্ডার {formatCurrency(amount > 0 ? amount : 0, currencySymbol)} এবং শুধু {String(row.referral_number || '')} নম্বরের চেকআউটে প্রযোজ্য হবে।
               </span>
             </div>
           )}
@@ -3920,11 +3979,16 @@ function OrderRowGroup({
   isSelected,
   currencySymbol,
   updating,
+  confirmDelete,
+  deleting,
   onToggleSelect,
   onToggle,
   onStatusChange,
   onSaveCourierNote,
   onPrintInvoice,
+  onRequestDelete,
+  onCancelDelete,
+  onConfirmDelete,
 }) {
   const [editedNote, setEditedNote] = useState(null);
   const noteDraft = editedNote !== null ? editedNote : order.courier_note || '';
@@ -3966,14 +4030,46 @@ function OrderRowGroup({
           </select>
         </td>
         <td className="is-right">
-          <button type="button" className="btn btn-outline btn-sm" onClick={onToggle}>
-            <span>{isExpanded ? 'লুকান' : 'বিস্তারিত'}</span>
-            {isExpanded ? (
-              <ChevronUp size={14} aria-hidden="true" />
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+            <button type="button" className="btn btn-outline btn-sm" onClick={onToggle}>
+              <span>{isExpanded ? 'লুকান' : 'বিস্তারিত'}</span>
+              {isExpanded ? (
+                <ChevronUp size={14} aria-hidden="true" />
+              ) : (
+                <ChevronDown size={14} aria-hidden="true" />
+              )}
+            </button>
+            {confirmDelete ? (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-danger btn-sm"
+                  disabled={deleting}
+                  onClick={onConfirmDelete}
+                >
+                  {deleting ? 'মুছছে...' : 'নিশ্চিত মুছুন'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  disabled={deleting}
+                  onClick={onCancelDelete}
+                >
+                  বাতিল
+                </button>
+              </>
             ) : (
-              <ChevronDown size={14} aria-hidden="true" />
+              <button
+                type="button"
+                className="btn btn-danger btn-sm"
+                onClick={onRequestDelete}
+                aria-label={`অর্ডার ${order.order_number} মুছে ফেলুন`}
+                title="অর্ডার মুছুন"
+              >
+                <Trash2 size={13} aria-hidden="true" />
+              </button>
             )}
-          </button>
+          </div>
         </td>
       </tr>
       {isExpanded && (
@@ -3991,10 +4087,17 @@ function OrderRowGroup({
                     অর্ডারকৃত পণ্যসমূহ
                   </h4>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    {(order.items || []).map((li) => (
-                      <div key={li.id || li.product_id} className="summary-row">
+                    {(order.items || []).map((li, idx) => (
+                      <div key={li.id || `${li.product_id}-${li.size || 'nosize'}-${idx}`} className="summary-row">
                         <span>
-                          {li.product_name} × {toBanglaDigits(li.quantity)}
+                          {li.product_name}
+                          {li.size ? (
+                            <span className="order-item-size-tag tabular">
+                              {' '}
+                              (সাইজ: {toBanglaDigits(li.size)})
+                            </span>
+                          ) : null}{' '}
+                          × {toBanglaDigits(li.quantity)}
                         </span>
                         <span className="tabular">
                           {formatCurrency(li.line_total, currencySymbol)}

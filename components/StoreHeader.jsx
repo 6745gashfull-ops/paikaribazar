@@ -3,10 +3,11 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Menu, ShoppingBag, Store, X } from 'lucide-react';
+import { Menu, ShoppingCart, Store, X } from 'lucide-react';
 import { AnimatePresence, motion, useAnimationControls } from 'motion/react';
 import { useCart } from './CartContext';
 import { CartDrawer } from './CartDrawer';
+import { MobileFloatingCartBar } from './MobileFloatingCartBar';
 import { HeaderSearchBar } from './HeaderSearchBar';
 import { FlashSaleBanner } from './FlashSaleBanner';
 import { EASE_EDITORIAL, SPRING_SNAPPY } from './MotionPrimitives';
@@ -53,7 +54,10 @@ export function StoreHeader({ settings }) {
   const checkoutLabel = settings?.nav_checkout_label || 'চেকআউট';
   const trackLabel = settings?.nav_track_label || 'আমার অর্ডার';
   const referralLabel = settings?.nav_referral_label || 'আমার রেফার';
-  const ctaLabel = settings?.header_cta_label || 'ব্যাগ';
+  const ctaLabel =
+    !settings?.header_cta_label || settings.header_cta_label === 'ব্যাগ'
+      ? 'কার্ট'
+      : settings.header_cta_label;
 
   const navItems = [
     { href: '/', label: homeLabel, active: pathname === '/', show: true },
@@ -146,7 +150,7 @@ export function StoreHeader({ settings }) {
               transition={SPRING_SNAPPY}
               aria-label={`${ctaLabel} খুলুন, মোট ${toBanglaDigits(summary.itemCount)}টি পণ্য`}
             >
-              <ShoppingBag size={16} aria-hidden="true" />
+              <ShoppingCart size={16} aria-hidden="true" />
               <span>{ctaLabel}</span>
               <motion.span
                 className="header-cart-badge tabular"
@@ -259,6 +263,7 @@ export function StoreHeader({ settings }) {
         </AnimatePresence>
       </header>
       <CartDrawer settings={settings} />
+      <MobileFloatingCartBar settings={settings} />
     </>
   );
 }

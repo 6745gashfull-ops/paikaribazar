@@ -14,5 +14,5 @@ export async function generateMetadata() {
 
 export default async function AdminPage() {
   const settings = await getSiteSettings();
-  return <AdminDashboardClient initialSettings={settings} />;
+  return <AdminDashboardClient initialSettings={settings} initialTab="overview" />;
 }

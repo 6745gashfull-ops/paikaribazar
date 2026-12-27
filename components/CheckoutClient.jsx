@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, CheckCircle2, ChevronRight, ShoppingBag, Tag, X } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, ChevronRight, ShoppingCart, Tag, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useCart } from './CartContext';
 import { ProductVisual } from './ProductVisual';
@@ -90,6 +90,7 @@ export function CheckoutClient({ settings }) {
           items: items.map((item) => ({
             product_id: item.id,
             quantity: item.quantity,
+            size: item.size ?? null,
           })),
         }),
       });
@@ -123,6 +124,7 @@ export function CheckoutClient({ settings }) {
       items: items.map((item) => ({
         product_id: item.id,
         quantity: item.quantity,
+        size: item.size ?? null,
         expected_price: item.price,
       })),
     };
@@ -244,10 +246,11 @@ export function CheckoutClient({ settings }) {
             )}
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '18px' }}>
-              {(receipt.items || []).map((item) => (
-                <div key={item.id || item.product_id} className="summary-row">
+              {(receipt.items || []).map((item, idx) => (
+                <div key={item.id || `${item.product_id}-${item.size || 'nosize'}-${idx}`} className="summary-row">
                   <span>
-                    {item.product_name} × {toBanglaDigits(item.quantity)}
+                    {item.product_name}
+                    {item.size != null ? ` (সাইজ: ${toBanglaDigits(item.size)})` : ''} × {toBanglaDigits(item.quantity)}
                   </span>
                   <span className="tabular">{formatCurrency(item.line_total, currency)}</span>
                 </div>
@@ -303,7 +306,7 @@ export function CheckoutClient({ settings }) {
         {!hydrated ? (
           <div className="empty-state">
             <p className="empty-state-text" style={{ margin: 0 }}>
-              ব্যাগের তথ্য লোড হচ্ছে...
+              কার্টের তথ্য লোড হচ্ছে...
             </p>
           </div>
         ) : items.length === 0 ? (
@@ -313,15 +316,15 @@ export function CheckoutClient({ settings }) {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.36, ease: EASE_EDITORIAL }}
           >
-            <ShoppingBag
+            <ShoppingCart
               size={34}
               color="var(--ink-muted)"
               style={{ margin: '0 auto 12px auto' }}
               aria-hidden="true"
             />
-            <h1 className="empty-state-title">আপনার ব্যাগ বর্তমানে খালি</h1>
+            <h1 className="empty-state-title">আপনার কার্ট বর্তমানে খালি</h1>
             <p className="empty-state-text">
-              অর্ডার সম্পন্ন করতে প্রথমে আমাদের সংগ্রহ থেকে পছন্দসই পণ্য ব্যাগে যোগ করুন।
+              অর্ডার সম্পন্ন করতে প্রথমে আমাদের সংগ্রহ থেকে পছন্দসই পণ্য কার্টে যোগ করুন।
             </p>
             <Link href="/" className="btn btn-primary">
               পণ্য দেখতে ফিরে যান
@@ -504,8 +507,11 @@ export function CheckoutClient({ settings }) {
               </h2>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                {items.map((item) => (
-                  <div key={item.id} className="cart-item-row">
+                {items.map((item, idx) => (
+                  <div
+                    key={item.lineKey || `${item.id}-${item.size || 'nosize'}-${idx}`}
+                    className="cart-item-row"
+                  >
                     <div className="cart-item-thumb">
                       <ProductVisual product={item} compact sizes="78px" />
                     </div>
@@ -516,10 +522,17 @@ export function CheckoutClient({ settings }) {
                           {formatCurrency(item.price * item.quantity, currency)}
                         </span>
                       </div>
-                      <span className="product-stock-note tabular">
-                        পরিমাণ: {toBanglaDigits(item.quantity)} ×{' '}
-                        {formatCurrency(item.price, currency)}
-                      </span>
+                      <div className="cart-item-meta-line">
+                        {item.size != null && (
+                          <span className="cart-item-size-badge tabular">
+                            সাইজ: {toBanglaDigits(item.size)}
+                          </span>
+                        )}
+                        <span className="product-stock-note tabular">
+                          পরিমাণ: {toBanglaDigits(item.quantity)} ×{' '}
+                          {formatCurrency(item.price, currency)}
+                        </span>
+                      </div>
                     </div>
                   </div>
                 ))}

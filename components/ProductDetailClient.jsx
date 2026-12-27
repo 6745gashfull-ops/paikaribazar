@@ -14,17 +14,15 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useCart } from './CartContext';
 import { ProductVisual } from './ProductVisual';
 import { ProductCartControl } from './ProductCartControl';
-import { ProductQuickViewModal } from './ProductQuickViewModal';
+import { ProductSizeSelector } from './ProductSizeSelector';
 import { StarRating } from './StarRating';
 import { ProductReviewsSection } from './ProductReviewsSection';
-import { SocialIcon } from './SocialIcon';
 import { EASE_EDITORIAL, FadeInView, SPRING_SNAPPY, VIEWPORT_ONCE } from './MotionPrimitives';
 import {
   formatBanglaRating,
   formatCurrency,
   getDiscountPercent,
-  isSafeImageUrl,
-  SOCIAL_PLATFORM_MAP,
+  parseProductSizes,
   toBanglaDigits,
 } from '@/lib/commerce';
 
@@ -32,15 +30,17 @@ export function ProductDetailClient({
   product,
   relatedProducts,
   settings,
-  socialLinks = [],
   initialReviews = [],
   initialReviewSummary = { count: 0, average: 0, distribution: [] },
 }) {
   const { items } = useCart();
   const maxStock = Math.max(0, Number(product.stock) || 0);
+  const availableSizes = parseProductSizes(product?.sizes);
+  const hasSizes = availableSizes.length > 0;
+  const [selectedSize, setSelectedSize] = useState(null);
+  const [sizeError, setSizeError] = useState('');
   const [activeTab, setActiveTab] = useState('description');
   const [reviewSummary, setReviewSummary] = useState(initialReviewSummary);
-  const [quickViewProduct, setQuickViewProduct] = useState(null);
 
   const shortDescription = String(product.short_description || '').trim();
   const fullDescription = String(product.description || '').trim();
@@ -57,13 +57,9 @@ export function ProductDetailClient({
   const lowStock = !outOfStock && maxStock <= 5;
   const skuText = String(product.sku || '').trim();
 
-  const cartItem = items.find((i) => Number(i.id) === Number(product.id));
-  const bagQty = cartItem ? Number(cartItem.quantity) || 0 : 0;
+  const cartItemsForProduct = items.filter((i) => Number(i.id) === Number(product.id));
+  const bagQty = cartItemsForProduct.reduce((sum, i) => sum + (Number(i.quantity) || 0), 0);
   const bagLineTotal = bagQty * (Number(product.price) || 0);
-
-  const activeSocials = Array.isArray(socialLinks)
-    ? socialLinks.filter((s) => s && s.is_active !== false && s.url)
-    : [];
 
   const productFacts = [];
   if (product.category_name) {
@@ -233,19 +229,38 @@ export function ProductDetailClient({
             )}
 
             <div className="pdp-action-zone">
+              {hasSizes && (
+                <ProductSizeSelector
+                  sizes={availableSizes}
+                  selectedSize={selectedSize}
+                  cartItemsForProduct={cartItemsForProduct}
+                  error={sizeError}
+                  idPrefix={`pdp-size-${product.id}`}
+                  onSelect={(sz) => {
+                    setSelectedSize(sz);
+                    setSizeError('');
+                  }}
+                />
+              )}
+
               <div className="pdp-card-control-wrap">
                 <ProductCartControl
                   product={product}
-                  addLabel="ব্যাগে যোগ করুন"
-                  mobileAddLabel="ব্যাগে যোগ করুন"
+                  selectedSize={selectedSize}
+                  onMissingSize={() => setSizeError('অনুগ্রহ করে আগে একটি সাইজ নির্বাচন করুন।')}
                 />
               </div>
 
               {bagQty > 0 ? (
                 <div className="pdp-in-bag-row">
                   <span className="pdp-in-bag-summary tabular">
-                    ব্যাগে {toBanglaDigits(bagQty)}টি · মোট{' '}
-                    <strong>{formatCurrency(bagLineTotal, currency)}</strong>
+                    কার্টে {toBanglaDigits(bagQty)}টি
+                    {hasSizes
+                      ? ` (${cartItemsForProduct
+                          .map((ci) => `সাইজ ${toBanglaDigits(ci.size)}: ${toBanglaDigits(ci.quantity)}`)
+                          .join(', ')})`
+                      : ''}{' '}
+                    · মোট <strong>{formatCurrency(bagLineTotal, currency)}</strong>
                   </span>
                   <Link href="/checkout" className="pdp-checkout-link">
                     <span>চেকআউট করুন</span>
@@ -389,17 +404,16 @@ export function ProductDetailClient({
                       ease: EASE_EDITORIAL,
                     }}
                   >
-                    <button
-                      type="button"
-                      className="product-card-media-link product-card-media-btn"
-                      aria-label={`${rel.name} — কুইক ভিউ দেখুন`}
-                      onClick={() => setQuickViewProduct(rel)}
+                    <Link
+                      href={`/products/${encodeURIComponent(String(rel.slug || rel.id))}`}
+                      className="product-card-media-link"
+                      aria-label={`${rel.name} — বিস্তারিত দেখুন`}
                     >
                       <ProductVisual
                         product={rel}
                         sizes="(max-width: 720px) 50vw, (max-width: 1360px) 25vw, 20vw"
                       />
-                    </button>
+                    </Link>
                     <div className="product-card-body">
                       <h3 className="product-card-title">
                         <Link href={`/products/${encodeURIComponent(String(rel.slug || rel.id))}`}>
@@ -437,7 +451,10 @@ export function ProductDetailClient({
                             )}
                           </span>
                         </div>
-                        <ProductCartControl product={rel} />
+                        <ProductCartControl
+                          product={rel}
+                          href={`/products/${encodeURIComponent(String(rel.slug || rel.id))}`}
+                        />
                       </div>
                     </div>
                   </motion.article>
@@ -447,45 +464,6 @@ export function ProductDetailClient({
           </section>
         )}
       </div>
-
-      {/* Mobile Sticky Bottom Bar — Social Icons Only */}
-      {activeSocials.length > 0 && (
-        <div
-          className="mobile-pdp-sticky no-print"
-          role="region"
-          aria-label="সোশ্যাল যোগাযোগ লিংক"
-        >
-          <div className="mobile-pdp-social-row">
-            {activeSocials.map((social) => {
-              const meta = SOCIAL_PLATFORM_MAP[social.platform] || { color: '#52087f', label: social.label };
-              const isExternal = /^https?:\/\//i.test(social.url);
-              const hasCustomIcon = Boolean(
-                String(social.icon_url || '').trim() && isSafeImageUrl(social.icon_url)
-              );
-              return (
-                <a
-                  key={social.id}
-                  href={social.url}
-                  target={isExternal ? '_blank' : undefined}
-                  rel={isExternal ? 'noopener noreferrer' : undefined}
-                  className={`mobile-pdp-social-icon ${hasCustomIcon ? 'has-custom-icon' : ''}`}
-                  style={{ '--social-color': meta.color }}
-                  aria-label={social.label || meta.label}
-                  title={social.label || meta.label}
-                >
-                  <SocialIcon platform={social.platform} iconUrl={social.icon_url} size={20} />
-                </a>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      <ProductQuickViewModal
-        product={quickViewProduct}
-        currency={currency}
-        onClose={() => setQuickViewProduct(null)}
-      />
     </main>
   );
 }

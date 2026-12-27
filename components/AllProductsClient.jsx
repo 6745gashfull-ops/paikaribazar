@@ -6,7 +6,6 @@ import { ChevronRight, RotateCcw, ShoppingBag, SlidersHorizontal } from 'lucide-
 import { motion } from 'motion/react';
 import { ProductVisual } from './ProductVisual';
 import { ProductCartControl } from './ProductCartControl';
-import { ProductQuickViewModal } from './ProductQuickViewModal';
 import { HorizontalScroller } from './HorizontalScroller';
 import { EASE_EDITORIAL } from './MotionPrimitives';
 import {
@@ -28,7 +27,6 @@ const PRICE_PRESETS = [
 export function AllProductsClient({ initialProducts = [], settings }) {
   const [minPrice, setMinPrice] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
-  const [quickViewProduct, setQuickViewProduct] = useState(null);
 
   const currency = settings?.currency_symbol || '৳';
 
@@ -194,11 +192,10 @@ export function AllProductsClient({ initialProducts = [], settings }) {
 
                 return (
                   <article key={product.id} className="product-card">
-                    <button
-                      type="button"
-                      className="product-card-media-link product-card-media-btn"
-                      aria-label={`${product.name} — কুইক ভিউ দেখুন`}
-                      onClick={() => setQuickViewProduct(product)}
+                    <Link
+                      href={productHref}
+                      className="product-card-media-link"
+                      aria-label={`${product.name} — বিস্তারিত দেখুন`}
                     >
                       <ProductVisual
                         product={product}
@@ -209,7 +206,7 @@ export function AllProductsClient({ initialProducts = [], settings }) {
                           -{toBanglaDigits(discountPct)}% ছাড়
                         </span>
                       )}
-                    </button>
+                    </Link>
 
                     <div className="product-card-body">
                       <h3 className="product-card-title">
@@ -248,7 +245,10 @@ export function AllProductsClient({ initialProducts = [], settings }) {
                           </span>
                         </div>
 
-                        <ProductCartControl product={product} />
+                        <ProductCartControl
+                          product={product}
+                          href={productHref}
+                        />
                       </div>
                     </div>
                   </article>
@@ -258,12 +258,6 @@ export function AllProductsClient({ initialProducts = [], settings }) {
           )}
         </div>
       </section>
-
-      <ProductQuickViewModal
-        product={quickViewProduct}
-        currency={currency}
-        onClose={() => setQuickViewProduct(null)}
-      />
     </main>
   );
 }

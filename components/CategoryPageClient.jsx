@@ -8,7 +8,6 @@ import { ProductVisual } from './ProductVisual';
 import { CategoryLogo } from './CategoryLogo';
 import { ShimmerImage } from './ShimmerImage';
 import { ProductCartControl } from './ProductCartControl';
-import { ProductQuickViewModal } from './ProductQuickViewModal';
 import { HorizontalScroller } from './HorizontalScroller';
 import { EASE_EDITORIAL, FadeInView, SPRING_SNAPPY, VIEWPORT_ONCE } from './MotionPrimitives';
 import {
@@ -39,7 +38,6 @@ export function CategoryPageClient({
     if (!Number.isInteger(num) || num <= 0) return null;
     return subcategories.some((s) => Number(s.id) === num) ? num : null;
   });
-  const [quickViewProduct, setQuickViewProduct] = useState(null);
 
   useEffect(() => {
     const matchedSub =
@@ -280,11 +278,10 @@ export function CategoryPageClient({
 
                   return (
                     <article key={product.id} className="product-card">
-                      <button
-                        type="button"
-                        className="product-card-media-link product-card-media-btn"
-                        aria-label={`${product.name} — কুইক ভিউ দেখুন`}
-                        onClick={() => setQuickViewProduct(product)}
+                      <Link
+                        href={productHref}
+                        className="product-card-media-link"
+                        aria-label={`${product.name} — বিস্তারিত দেখুন`}
                       >
                         <ProductVisual
                           product={product}
@@ -295,7 +292,7 @@ export function CategoryPageClient({
                             -{toBanglaDigits(getDiscountPercent(product.price, product.compare_at_price))}% ছাড়
                           </span>
                         )}
-                      </button>
+                      </Link>
 
                       <div className="product-card-body">
                         <h3 className="product-card-title">
@@ -334,7 +331,10 @@ export function CategoryPageClient({
                               </span>
                             </div>
 
-                            <ProductCartControl product={product} />
+                            <ProductCartControl
+                              product={product}
+                              href={productHref}
+                            />
                           </div>
                         </div>
                       </article>
@@ -397,12 +397,6 @@ export function CategoryPageClient({
           )}
         </div>
       </section>
-
-      <ProductQuickViewModal
-        product={quickViewProduct}
-        currency={currency}
-        onClose={() => setQuickViewProduct(null)}
-      />
     </main>
   );
 }

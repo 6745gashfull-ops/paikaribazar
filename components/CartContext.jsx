@@ -71,12 +71,14 @@ export function CartProvider({ children }) {
       isDrawerOpen,
       openDrawer: () => setDrawerOpen(true),
       closeDrawer: () => setDrawerOpen(false),
-      addItem: (product, quantity = 1, openCart = false) => {
-        dispatch({ type: 'ADD', product, quantity });
+      addItem: (product, quantity = 1, openCart = false, size = undefined) => {
+        dispatch({ type: 'ADD', product, quantity, size });
         if (openCart) setDrawerOpen(true);
       },
-      setQuantity: (id, quantity) => dispatch({ type: 'SET_QTY', id, quantity }),
-      removeItem: (id) => dispatch({ type: 'REMOVE', id }),
+      setQuantity: (id, quantity, size = undefined, lineKey = '') =>
+        dispatch({ type: 'SET_QTY', id, quantity, size, lineKey }),
+      removeItem: (id, size = undefined, lineKey = '') =>
+        dispatch({ type: 'REMOVE', id, size, lineKey }),
       clearCart: () => dispatch({ type: 'CLEAR' }),
       syncCatalog,
     }),

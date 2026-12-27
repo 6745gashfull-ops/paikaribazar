@@ -1,11 +1,18 @@
 'use client';
 
 import { useState } from 'react';
-import { X } from 'lucide-react';
+import { Plus, X } from 'lucide-react';
 import { motion } from 'motion/react';
 import { EASE_EDITORIAL } from './MotionPrimitives';
 import { buildAdminHeaders } from '@/lib/adminClient';
-import { hasNonAsciiChars, slugify, validateAsciiSlugInput } from '@/lib/commerce';
+import {
+  hasNonAsciiChars,
+  parseProductSizes,
+  slugify,
+  toBanglaDigits,
+  validateAsciiSlugInput,
+  validateProductSizesInput,
+} from '@/lib/commerce';
 import { AdminImageUploadField } from './AdminImageUploadField';
 
 export function AdminProductModal({
@@ -41,6 +48,9 @@ export function AdminProductModal({
   const [stock, setStock] = useState(
     product?.stock != null ? String(product.stock) : '10'
   );
+  const [sizes, setSizes] = useState(() => parseProductSizes(product?.sizes));
+  const [sizeInput, setSizeInput] = useState('');
+  const [sizeError, setSizeError] = useState('');
   const [imageUrl, setImageUrl] = useState(product?.image_url || '');
   const [shortDescription, setShortDescription] = useState(product?.short_description || '');
   const [description, setDescription] = useState(product?.description || '');
@@ -51,6 +61,29 @@ export function AdminProductModal({
 
   const selectedCategory = categories.find((c) => String(c.id) === String(categoryId));
   const availableSubs = selectedCategory?.subcategories || [];
+
+  function handleAddSizesFromInput() {
+    const raw = sizeInput.trim();
+    if (!raw) return;
+    const check = validateProductSizesInput(raw);
+    if (!check.ok) {
+      setSizeError(check.error);
+      return;
+    }
+    const merged = [...new Set([...sizes, ...check.sizes])].sort((a, b) => a - b);
+    if (merged.length > 30) {
+      setSizeError('একটি পণ্যে সর্বোচ্চ ৩০টি সাইজ যোগ করা যাবে।');
+      return;
+    }
+    setSizes(merged);
+    setSizeInput('');
+    setSizeError('');
+  }
+
+  function handleRemoveSize(sizeToRemove) {
+    setSizes((prev) => prev.filter((s) => s !== sizeToRemove));
+    setSizeError('');
+  }
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -82,6 +115,25 @@ export function AdminProductModal({
       return;
     }
 
+    let finalSizes = sizes;
+    if (sizeInput.trim()) {
+      const pendingCheck = validateProductSizesInput(sizeInput.trim());
+      if (!pendingCheck.ok) {
+        setSizeError(pendingCheck.error);
+        setError(pendingCheck.error);
+        return;
+      }
+      finalSizes = [...new Set([...sizes, ...pendingCheck.sizes])].sort((a, b) => a - b);
+      if (finalSizes.length > 30) {
+        setSizeError('একটি পণ্যে সর্বোচ্চ ৩০টি সাইজ যোগ করা যাবে।');
+        setError('একটি পণ্যে সর্বোচ্চ ৩০টি সাইজ যোগ করা যাবে।');
+        return;
+      }
+      setSizes(finalSizes);
+      setSizeInput('');
+      setSizeError('');
+    }
+
     const payload = {
       name,
       english_name: englishName.trim(),
@@ -92,6 +144,7 @@ export function AdminProductModal({
       compare_at_price:
         parsedCompare !== null ? Math.round(parsedCompare * 100) / 100 : null,
       stock: Math.floor(Number(stock) || 0),
+      sizes: finalSizes,
       image_url: imageUrl.trim(),
       short_description: shortDescription.trim(),
       description,
@@ -352,6 +405,66 @@ export function AdminProductModal({
               onChange={(e) => setStock(e.target.value)}
               required
             />
+          </div>
+
+          <div className="field-group">
+            <label htmlFor="prod_size_input" className="field-label">
+              পণ্যের সাইজ <span className="field-optional">(ঐচ্ছিক — শুধু পূর্ণ সংখ্যা)</span>
+            </label>
+            <div className="admin-size-input-row">
+              <input
+                id="prod_size_input"
+                type="text"
+                inputMode="numeric"
+                className="field-input tabular"
+                value={sizeInput}
+                onChange={(e) => {
+                  setSizeInput(e.target.value);
+                  if (sizeError) setSizeError('');
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ',') {
+                    e.preventDefault();
+                    handleAddSizesFromInput();
+                  }
+                }}
+                placeholder="যেমন: 32, 34, 36 অথবা 24"
+              />
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={handleAddSizesFromInput}
+              >
+                <Plus size={15} aria-hidden="true" />
+                <span>যোগ করুন</span>
+              </button>
+            </div>
+            {sizeError && (
+              <span className="field-error" role="alert">
+                {sizeError}
+              </span>
+            )}
+            {sizes.length > 0 ? (
+              <div className="admin-size-chip-list" role="list" aria-label="যোগ করা সাইজসমূহ">
+                {sizes.map((sz) => (
+                  <span key={sz} className="admin-size-chip tabular" role="listitem">
+                    <span>{toBanglaDigits(sz)} ({sz})</span>
+                    <button
+                      type="button"
+                      className="admin-size-chip-remove"
+                      onClick={() => handleRemoveSize(sz)}
+                      aria-label={`সাইজ ${sz} মুছুন`}
+                    >
+                      <X size={12} aria-hidden="true" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <span style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>
+                সাইজ না দিলে ক্রেতা সরাসরি “অর্ডার করুন” বাটনে ক্লিক করেই কার্টে যোগ করতে পারবেন।
+              </span>
+            )}
           </div>
 
           <AdminImageUploadField

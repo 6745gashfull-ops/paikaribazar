@@ -5,7 +5,6 @@ import {
   getSiteSettings,
   listProductReviews,
   listProducts,
-  listSocialLinks,
   sanitizePublicProduct,
 } from '@/lib/repository';
 import { resolveSiteOrigin, serializeJsonLd, toAbsoluteSeoUrl } from '@/lib/seo';
@@ -71,7 +70,7 @@ export default async function ProductDetailPage({ params }) {
     notFound();
   }
 
-  const [categoryProducts, reviewData, socialLinks] = await Promise.all([
+  const [categoryProducts, reviewData] = await Promise.all([
     listProducts({
       categoryId: product.category_id,
       includeInactive: false,
@@ -79,7 +78,6 @@ export default async function ProductDetailPage({ params }) {
       publicOnly: true,
     }),
     listProductReviews(product.id),
-    listSocialLinks({ activeOnly: true }),
   ]);
   let relatedProducts = categoryProducts.filter((p) => Number(p.id) !== Number(product.id));
   if (relatedProducts.length < 3) {
@@ -169,7 +167,6 @@ export default async function ProductDetailPage({ params }) {
         product={sanitizePublicProduct(product)}
         relatedProducts={relatedProducts.map(sanitizePublicProduct)}
         settings={settings}
-        socialLinks={socialLinks}
         initialReviews={reviewData.reviews}
         initialReviewSummary={reviewData.summary}
       />

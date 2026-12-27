@@ -37,7 +37,7 @@ export function CartDrawer({ settings }) {
           }}
           role="dialog"
           aria-modal="true"
-          aria-label="শপিং ব্যাগ"
+          aria-label="শপিং কার্ট"
         >
           <motion.aside
             className="drawer-panel"
@@ -48,13 +48,13 @@ export function CartDrawer({ settings }) {
           >
             <div className="drawer-header">
               <h2 className="drawer-title tabular">
-                শপিং ব্যাগ ({toBanglaDigits(summary.itemCount)})
+                শপিং কার্ট ({toBanglaDigits(summary.itemCount)})
               </h2>
               <button
                 type="button"
                 className="drawer-close-btn"
                 onClick={closeDrawer}
-                aria-label="ব্যাগ বন্ধ করুন"
+                aria-label="কার্ট বন্ধ করুন"
               >
                 <X size={15} aria-hidden="true" />
               </button>
@@ -63,9 +63,9 @@ export function CartDrawer({ settings }) {
             <div className="drawer-body">
               {items.length === 0 ? (
                 <div className="empty-state">
-                  <h3 className="empty-state-title">আপনার ব্যাগ খালি</h3>
+                  <h3 className="empty-state-title">আপনার কার্ট খালি</h3>
                   <p className="empty-state-text">
-                    পছন্দের পণ্য ব্যাগে যোগ করে সরাসরি ক্যাশ অন ডেলিভারিতে অর্ডার করুন।
+                    পছন্দের পণ্য কার্টে যোগ করে সরাসরি ক্যাশ অন ডেলিভারিতে অর্ডার করুন।
                   </p>
                   <button type="button" className="btn btn-outline btn-sm" onClick={closeDrawer}>
                     কেনাকাটা চালিয়ে যান
@@ -73,10 +73,16 @@ export function CartDrawer({ settings }) {
                 </div>
               ) : (
                 <AnimatePresence initial={false}>
-                  {items.map((item) => (
+                  {items.map((item) => {
+                    const lineKey = item.lineKey || `${item.id}${item.size ? `:${item.size}` : ''}`;
+                    const totalQtyForProduct = items.reduce(
+                      (sum, x) => (Number(x.id) === Number(item.id) ? sum + (Number(x.quantity) || 0) : sum),
+                      0
+                    );
+                    return (
                     <motion.div
                       className="cart-item-row"
-                      key={item.id}
+                      key={lineKey}
                       layout
                       initial={{ opacity: 0, x: 18 }}
                       animate={{ opacity: 1, x: 0 }}
@@ -92,22 +98,29 @@ export function CartDrawer({ settings }) {
                           <button
                             type="button"
                             className="cart-remove-icon-btn"
-                            onClick={() => removeItem(item.id)}
+                            onClick={() => removeItem(item.id, item.size, lineKey)}
                             aria-label={`${item.name} মুছুন`}
                             title="মুছুন"
                           >
                             <Trash2 size={14} aria-hidden="true" />
                           </button>
                         </div>
-                        <span className="product-stock-note cart-unit-price tabular">
-                          প্রতিটি {formatCurrency(item.price, currency)}
-                        </span>
+                        <div className="cart-item-meta-line">
+                          {item.size != null && (
+                            <span className="cart-item-size-badge tabular">
+                              সাইজ: {toBanglaDigits(item.size)}
+                            </span>
+                          )}
+                          <span className="product-stock-note cart-unit-price tabular">
+                            প্রতিটি {formatCurrency(item.price, currency)}
+                          </span>
+                        </div>
                         <div className="cart-item-actions">
                           <div className="qty-stepper">
                             <button
                               type="button"
                               className="qty-btn"
-                              onClick={() => setQuantity(item.id, item.quantity - 1)}
+                              onClick={() => setQuantity(item.id, item.quantity - 1, item.size, lineKey)}
                               aria-label={`${item.name} এর পরিমাণ কমান`}
                             >
                               <Minus size={11} aria-hidden="true" />
@@ -116,8 +129,8 @@ export function CartDrawer({ settings }) {
                             <button
                               type="button"
                               className="qty-btn"
-                              onClick={() => setQuantity(item.id, item.quantity + 1)}
-                              disabled={item.quantity >= item.stock}
+                              onClick={() => setQuantity(item.id, item.quantity + 1, item.size, lineKey)}
+                              disabled={totalQtyForProduct >= item.stock}
                               aria-label={`${item.name} এর পরিমাণ বাড়ান`}
                             >
                               <Plus size={11} aria-hidden="true" />
@@ -129,7 +142,8 @@ export function CartDrawer({ settings }) {
                         </div>
                       </div>
                     </motion.div>
-                  ))}
+                    );
+                  })}
                 </AnimatePresence>
                 )}
             </div>

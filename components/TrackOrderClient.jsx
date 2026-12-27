@@ -284,10 +284,11 @@ export function TrackOrderClient({ settings }) {
                       অর্ডারকৃত পণ্যসমূহ
                     </h4>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                      {(order.items || []).map((item) => (
-                        <div key={item.id || item.product_id} className="summary-row">
+                      {(order.items || []).map((item, idx) => (
+                        <div key={item.id || `${item.product_id}-${item.size || 'nosize'}-${idx}`} className="summary-row">
                           <span>
-                            {item.product_name} × {toBanglaDigits(item.quantity)}
+                            {item.product_name}
+                            {item.size != null ? ` (সাইজ: ${toBanglaDigits(item.size)})` : ''} × {toBanglaDigits(item.quantity)}
                           </span>
                           <span className="tabular">{formatCurrency(item.line_total, currency)}</span>
                         </div>
