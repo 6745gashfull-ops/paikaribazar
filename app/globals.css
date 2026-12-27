@@ -2890,7 +2890,6 @@ img {
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
-    min-height: 2.6em;
   }
   .product-card-footer {
     flex-direction: column;
