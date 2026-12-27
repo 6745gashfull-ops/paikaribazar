@@ -12,7 +12,9 @@ export async function generateMetadata() {
   };
 }
 
-export default async function CheckoutPage() {
+export default async function CheckoutPage({ searchParams }) {
   const settings = await getSiteSettings();
-  return <CheckoutClient settings={settings} />;
+  const params = await searchParams;
+  const isDirectMode = String(params?.mode || '').trim().toLowerCase() === 'direct';
+  return <CheckoutClient settings={settings} isDirectMode={isDirectMode} />;
 }

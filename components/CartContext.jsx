@@ -1,13 +1,44 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useState } from 'react';
-import { cartReducer, getCartSummary } from '@/lib/commerce';
+import {
+  buildDirectOrderItem,
+  cartReducer,
+  getCartSummary,
+  normalizeCartItem,
+} from '@/lib/commerce';
 
 const STORAGE_KEY = 'paikari_bazar_cart_v1';
+const DIRECT_ORDER_KEY = 'paikari_bazar_direct_order_v1';
 const CartContext = createContext(null);
+
+function directOrderReducer(state, action) {
+  switch (action.type) {
+    case 'HYDRATE':
+      return action.item ? normalizeCartItem(action.item) : null;
+    case 'SET':
+      return action.item || null;
+    case 'SET_QTY': {
+      if (!state) return null;
+      const cap = state.stock > 0 ? state.stock : 99;
+      const nextQty = Math.max(1, Math.min(cap, Math.floor(Number(action.quantity) || 1)));
+      return nextQty === state.quantity ? state : { ...state, quantity: nextQty };
+    }
+    case 'SYNC_CATALOG': {
+      if (!state || !Array.isArray(action.products) || action.products.length === 0) return state;
+      const synced = cartReducer([state], { type: 'SYNC_CATALOG', products: action.products });
+      return synced.length > 0 ? synced[0] : null;
+    }
+    case 'CLEAR':
+      return null;
+    default:
+      return state;
+  }
+}
 
 export function CartProvider({ children }) {
   const [items, dispatch] = useReducer(cartReducer, []);
+  const [directOrderItem, dispatchDirect] = useReducer(directOrderReducer, null);
   const [isDrawerOpen, setDrawerOpen] = useState(false);
   const [hydrated, setHydrated] = useState(false);
 
@@ -20,6 +51,14 @@ export function CartProvider({ children }) {
         if (Array.isArray(parsed) && parsed.length > 0) {
           hasStoredItems = true;
           dispatch({ type: 'HYDRATE', items: parsed });
+        }
+      }
+      const rawDirect = window.sessionStorage.getItem(DIRECT_ORDER_KEY);
+      if (rawDirect) {
+        const parsedDirect = JSON.parse(rawDirect);
+        if (parsedDirect) {
+          hasStoredItems = true;
+          dispatchDirect({ type: 'HYDRATE', item: parsedDirect });
         }
       }
     } catch {
@@ -35,6 +74,7 @@ export function CartProvider({ children }) {
         .then((data) => {
           if (active && Array.isArray(data?.products)) {
             dispatch({ type: 'SYNC_CATALOG', products: data.products });
+            dispatchDirect({ type: 'SYNC_CATALOG', products: data.products });
           }
         })
         .catch(() => {
@@ -55,9 +95,48 @@ export function CartProvider({ children }) {
     }
   }, [items, hydrated]);
 
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      if (directOrderItem) {
+        window.sessionStorage.setItem(DIRECT_ORDER_KEY, JSON.stringify(directOrderItem));
+      } else {
+        window.sessionStorage.removeItem(DIRECT_ORDER_KEY);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, [directOrderItem, hydrated]);
+
   const syncCatalog = useCallback((products) => {
     if (Array.isArray(products) && products.length > 0) {
       dispatch({ type: 'SYNC_CATALOG', products });
+      dispatchDirect({ type: 'SYNC_CATALOG', products });
+    }
+  }, []);
+
+  const startDirectOrder = useCallback((product, quantity = 1, size = undefined) => {
+    const built = buildDirectOrderItem(product, size, quantity);
+    if (!built) return false;
+    dispatchDirect({ type: 'SET', item: built });
+    try {
+      window.sessionStorage.setItem(DIRECT_ORDER_KEY, JSON.stringify(built));
+    } catch {
+      // Ignore storage errors
+    }
+    return true;
+  }, []);
+
+  const setDirectOrderQuantity = useCallback((quantity) => {
+    dispatchDirect({ type: 'SET_QTY', quantity });
+  }, []);
+
+  const clearDirectOrder = useCallback(() => {
+    dispatchDirect({ type: 'CLEAR' });
+    try {
+      window.sessionStorage.removeItem(DIRECT_ORDER_KEY);
+    } catch {
+      // Ignore storage errors
     }
   }, []);
 
@@ -66,6 +145,7 @@ export function CartProvider({ children }) {
   const value = useMemo(
     () => ({
       items,
+      directOrderItem,
       hydrated,
       summary,
       isDrawerOpen,
@@ -80,9 +160,22 @@ export function CartProvider({ children }) {
       removeItem: (id, size = undefined, lineKey = '') =>
         dispatch({ type: 'REMOVE', id, size, lineKey }),
       clearCart: () => dispatch({ type: 'CLEAR' }),
+      startDirectOrder,
+      setDirectOrderQuantity,
+      clearDirectOrder,
       syncCatalog,
     }),
-    [items, hydrated, summary, isDrawerOpen, syncCatalog]
+    [
+      items,
+      directOrderItem,
+      hydrated,
+      summary,
+      isDrawerOpen,
+      startDirectOrder,
+      setDirectOrderQuantity,
+      clearDirectOrder,
+      syncCatalog,
+    ]
   );
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;

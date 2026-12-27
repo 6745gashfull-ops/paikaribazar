@@ -2,12 +2,13 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
-  ArrowRight,
   ChevronRight,
   FileText,
   PackageCheck,
   ShieldCheck,
+  ShoppingBag,
   Star,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
@@ -33,7 +34,8 @@ export function ProductDetailClient({
   initialReviews = [],
   initialReviewSummary = { count: 0, average: 0, distribution: [] },
 }) {
-  const { items } = useCart();
+  const router = useRouter();
+  const { items, startDirectOrder } = useCart();
   const maxStock = Math.max(0, Number(product.stock) || 0);
   const availableSizes = parseProductSizes(product?.sizes);
   const hasSizes = availableSizes.length > 0;
@@ -58,8 +60,6 @@ export function ProductDetailClient({
   const skuText = String(product.sku || '').trim();
 
   const cartItemsForProduct = items.filter((i) => Number(i.id) === Number(product.id));
-  const bagQty = cartItemsForProduct.reduce((sum, i) => sum + (Number(i.quantity) || 0), 0);
-  const bagLineTotal = bagQty * (Number(product.price) || 0);
 
   const productFacts = [];
   if (product.category_name) {
@@ -111,6 +111,22 @@ export function ProductDetailClient({
     const target = document.getElementById('product-details-tabs');
     if (target) {
       target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+
+  function handleOrderNow() {
+    if (outOfStock) return;
+    if (hasSizes && (selectedSize === null || !availableSizes.includes(selectedSize))) {
+      setSizeError('অনুগ্রহ করে আগে একটি সাইজ নির্বাচন করুন।');
+      const sizeGroup = document.getElementById(`pdp-size-${product.id}-group`);
+      if (sizeGroup && typeof sizeGroup.scrollIntoView === 'function') {
+        sizeGroup.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      return;
+    }
+    const ok = startDirectOrder(product, 1, hasSizes ? selectedSize : undefined);
+    if (ok) {
+      router.push('/checkout?mode=direct');
     }
   }
 
@@ -243,36 +259,38 @@ export function ProductDetailClient({
                 />
               )}
 
-              <div className="pdp-card-control-wrap">
-                <ProductCartControl
-                  product={product}
-                  selectedSize={selectedSize}
-                  onMissingSize={() => setSizeError('অনুগ্রহ করে আগে একটি সাইজ নির্বাচন করুন।')}
-                />
-              </div>
-
-              {bagQty > 0 ? (
-                <div className="pdp-in-bag-row">
-                  <span className="pdp-in-bag-summary tabular">
-                    কার্টে {toBanglaDigits(bagQty)}টি
-                    {hasSizes
-                      ? ` (${cartItemsForProduct
-                          .map((ci) => `সাইজ ${toBanglaDigits(ci.size)}: ${toBanglaDigits(ci.quantity)}`)
-                          .join(', ')})`
-                      : ''}{' '}
-                    · মোট <strong>{formatCurrency(bagLineTotal, currency)}</strong>
-                  </span>
-                  <Link href="/checkout" className="pdp-checkout-link">
-                    <span>চেকআউট করুন</span>
-                    <ArrowRight size={14} aria-hidden="true" />
-                  </Link>
+              {outOfStock ? (
+                <div className="pdp-card-control-wrap">
+                  <ProductCartControl product={product} />
                 </div>
               ) : (
-                <p className="pdp-trust-line">
-                  <ShieldCheck size={15} aria-hidden="true" />
-                  <span>অ্যাকাউন্ট ছাড়াই সরাসরি অর্ডার — পণ্য হাতে পেয়ে মূল্য পরিশোধ</span>
-                </p>
+                <div className="pdp-dual-actions">
+                  <div className="pdp-card-control-wrap pdp-cart-secondary">
+                    <ProductCartControl
+                      product={product}
+                      selectedSize={selectedSize}
+                      addLabel="কার্টে যোগ করুন"
+                      mobileAddLabel="কার্টে যোগ করুন"
+                      onMissingSize={() => setSizeError('অনুগ্রহ করে আগে একটি সাইজ নির্বাচন করুন।')}
+                    />
+                  </div>
+                  <motion.button
+                    type="button"
+                    className="btn pdp-order-now-btn"
+                    whileTap={{ scale: 0.97 }}
+                    transition={SPRING_SNAPPY}
+                    onClick={handleOrderNow}
+                  >
+                    <ShoppingBag size={18} aria-hidden="true" />
+                    <span>অর্ডার করুন</span>
+                  </motion.button>
+                </div>
               )}
+
+              <p className="pdp-trust-line">
+                <ShieldCheck size={15} aria-hidden="true" />
+                <span>অ্যাকাউন্ট ছাড়াই সরাসরি অর্ডার — পণ্য হাতে পেয়ে মূল্য পরিশোধ</span>
+              </p>
             </div>
           </motion.div>
         </div>

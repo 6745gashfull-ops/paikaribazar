@@ -2,20 +2,32 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, CheckCircle2, ChevronRight, ShoppingCart, Tag, X } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, ChevronRight, Minus, Plus, ShoppingCart, Tag, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useCart } from './CartContext';
 import { ProductVisual } from './ProductVisual';
 import { EASE_EDITORIAL, SPRING_SNAPPY } from './MotionPrimitives';
 import {
   formatCurrency,
+  getCartSummary,
   normalizeCouponPhone,
   toBanglaDigits,
   validateCheckoutPayload,
 } from '@/lib/commerce';
 
-export function CheckoutClient({ settings }) {
-  const { items, hydrated, summary, clearCart, syncCatalog } = useCart();
+export function CheckoutClient({ settings, isDirectMode = false }) {
+  const {
+    items,
+    directOrderItem,
+    hydrated,
+    summary,
+    clearCart,
+    setDirectOrderQuantity,
+    clearDirectOrder,
+    syncCatalog,
+  } = useCart();
+  const activeItems = isDirectMode ? (directOrderItem ? [directOrderItem] : []) : items;
+  const activeSummary = isDirectMode ? getCartSummary(activeItems) : summary;
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [deliveryAddress, setDeliveryAddress] = useState('');
@@ -37,8 +49,10 @@ export function CheckoutClient({ settings }) {
   const defaultDeliveryCharge = Math.max(0, Number(settings?.delivery_charge) || 0);
   const activeDeliveryCharge =
     deliveryChargeOverride !== null ? deliveryChargeOverride : defaultDeliveryCharge;
-  const discountAmount = appliedCoupon ? Math.min(summary.subtotal, Number(appliedCoupon.discount_amount) || 0) : 0;
-  const grandTotal = Math.max(0, summary.subtotal - discountAmount + activeDeliveryCharge);
+  const discountAmount = appliedCoupon
+    ? Math.min(activeSummary.subtotal, Number(appliedCoupon.discount_amount) || 0)
+    : 0;
+  const grandTotal = Math.max(0, activeSummary.subtotal - discountAmount + activeDeliveryCharge);
 
   useEffect(() => {
     if (!hydrated || receipt) return;
@@ -87,7 +101,7 @@ export function CheckoutClient({ settings }) {
         body: JSON.stringify({
           code,
           phone: cleanPhone,
-          items: items.map((item) => ({
+          items: activeItems.map((item) => ({
             product_id: item.id,
             quantity: item.quantity,
             size: item.size ?? null,
@@ -121,7 +135,7 @@ export function CheckoutClient({ settings }) {
       referral_number: referralNumber,
       coupon_code: appliedCoupon ? appliedCoupon.code : '',
       expected_delivery_charge: activeDeliveryCharge,
-      items: items.map((item) => ({
+      items: activeItems.map((item) => ({
         product_id: item.id,
         quantity: item.quantity,
         size: item.size ?? null,
@@ -173,7 +187,11 @@ export function CheckoutClient({ settings }) {
       }
 
       setReceipt(data.order);
-      clearCart();
+      if (isDirectMode) {
+        clearDirectOrder();
+      } else {
+        clearCart();
+      }
       setAppliedCoupon(null);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch {
@@ -306,10 +324,10 @@ export function CheckoutClient({ settings }) {
         {!hydrated ? (
           <div className="empty-state">
             <p className="empty-state-text" style={{ margin: 0 }}>
-              কার্টের তথ্য লোড হচ্ছে...
+              {isDirectMode ? 'পণ্যের তথ্য লোড হচ্ছে...' : 'কার্টের তথ্য লোড হচ্ছে...'}
             </p>
           </div>
-        ) : items.length === 0 ? (
+        ) : activeItems.length === 0 ? (
           <motion.div
             className="empty-state"
             initial={{ opacity: 0, y: 16 }}
@@ -322,9 +340,13 @@ export function CheckoutClient({ settings }) {
               style={{ margin: '0 auto 12px auto' }}
               aria-hidden="true"
             />
-            <h1 className="empty-state-title">আপনার কার্ট বর্তমানে খালি</h1>
+            <h1 className="empty-state-title">
+              {isDirectMode ? 'অর্ডারের জন্য কোনো পণ্য নির্বাচন করা হয়নি' : 'আপনার কার্ট বর্তমানে খালি'}
+            </h1>
             <p className="empty-state-text">
-              অর্ডার সম্পন্ন করতে প্রথমে আমাদের সংগ্রহ থেকে পছন্দসই পণ্য কার্টে যোগ করুন।
+              {isDirectMode
+                ? 'সরাসরি অর্ডার করতে যেকোনো পণ্যের বিস্তারিত পেজ থেকে “অর্ডার করুন” বাটনে ক্লিক করুন।'
+                : 'অর্ডার সম্পন্ন করতে প্রথমে আমাদের সংগ্রহ থেকে পছন্দসই পণ্য কার্টে যোগ করুন।'}
             </p>
             <Link href="/" className="btn btn-primary">
               পণ্য দেখতে ফিরে যান
@@ -503,11 +525,11 @@ export function CheckoutClient({ settings }) {
               transition={{ duration: 0.42, delay: 0.08, ease: EASE_EDITORIAL }}
             >
               <h2 id="order-summary-heading" className="panel-heading" style={{ fontSize: '20px' }}>
-                অর্ডারের সারসংক্ষেপ ({toBanglaDigits(summary.itemCount)}টি পণ্য)
+                অর্ডারের সারসংক্ষেপ ({toBanglaDigits(activeSummary.itemCount)}টি পণ্য)
               </h2>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                {items.map((item, idx) => (
+                {activeItems.map((item, idx) => (
                   <div
                     key={item.lineKey || `${item.id}-${item.size || 'nosize'}-${idx}`}
                     className="cart-item-row"
@@ -533,6 +555,49 @@ export function CheckoutClient({ settings }) {
                           {formatCurrency(item.price, currency)}
                         </span>
                       </div>
+                      {isDirectMode && (
+                        <div className="checkout-direct-qty-row">
+                          <div className="checkout-direct-stepper" role="group" aria-label="পণ্যের পরিমাণ পরিবর্তন করুন">
+                            <button
+                              type="button"
+                              className="checkout-direct-qty-btn"
+                              disabled={item.quantity <= 1}
+                              onClick={() => {
+                                setDirectOrderQuantity(item.quantity - 1);
+                                if (appliedCoupon) {
+                                  setAppliedCoupon(null);
+                                  setCouponError(
+                                    'পরিমাণ পরিবর্তনের কারণে কুপন সরিয়ে নেওয়া হয়েছে। আবার প্রয়োগ করুন।'
+                                  );
+                                }
+                              }}
+                              aria-label="পরিমাণ কমান"
+                            >
+                              <Minus size={14} aria-hidden="true" />
+                            </button>
+                            <span className="checkout-direct-qty-val tabular">
+                              {toBanglaDigits(item.quantity)}
+                            </span>
+                            <button
+                              type="button"
+                              className="checkout-direct-qty-btn"
+                              disabled={item.stock > 0 && item.quantity >= item.stock}
+                              onClick={() => {
+                                setDirectOrderQuantity(item.quantity + 1);
+                                if (appliedCoupon) {
+                                  setAppliedCoupon(null);
+                                  setCouponError(
+                                    'পরিমাণ পরিবর্তনের কারণে কুপন সরিয়ে নেওয়া হয়েছে। আবার প্রয়োগ করুন।'
+                                  );
+                                }
+                              }}
+                              aria-label="পরিমাণ বাড়ান"
+                            >
+                              <Plus size={14} aria-hidden="true" />
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -589,7 +654,7 @@ export function CheckoutClient({ settings }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                 <div className="summary-row">
                   <span>পণ্যের মোট দাম</span>
-                  <span className="tabular">{formatCurrency(summary.subtotal, currency)}</span>
+                  <span className="tabular">{formatCurrency(activeSummary.subtotal, currency)}</span>
                 </div>
                 {discountAmount > 0 && (
                   <div className="summary-row">
