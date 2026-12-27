@@ -81,7 +81,7 @@ export function ProductCartControl({
     <AnimatePresence mode="wait" initial={false}>
       {qty > 0 ? (
         <motion.div
-          key={`stepper-${cleanSelectedSize ?? 'std'}`}
+          key="stepper"
           className="card-qty-stepper"
           role="group"
           aria-label={`${product.name}${cleanSelectedSize ? ` (সাইজ ${cleanSelectedSize})` : ''} এর কার্ট পরিমাণ`}
@@ -135,7 +135,7 @@ export function ProductCartControl({
         </motion.div>
       ) : (
         <motion.button
-          key={`add-${cleanSelectedSize ?? 'std'}`}
+          key="add"
           type="button"
           className="btn product-add-btn"
           initial={{ opacity: 0, scale: 0.96 }}

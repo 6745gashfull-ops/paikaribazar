@@ -50,60 +50,10 @@ export function ProductDetailClient({
 
   const currency = settings?.currency_symbol || '৳';
   const discountPct = getDiscountPercent(product.price, product.compare_at_price);
-  const compareAt = Number(product.compare_at_price) || 0;
-  const savingsAmount =
-    discountPct > 0 && compareAt > Number(product.price)
-      ? compareAt - Number(product.price)
-      : 0;
   const outOfStock = maxStock === 0;
   const lowStock = !outOfStock && maxStock <= 5;
-  const skuText = String(product.sku || '').trim();
 
   const cartItemsForProduct = items.filter((i) => Number(i.id) === Number(product.id));
-
-  const productFacts = [];
-  if (product.category_name) {
-    productFacts.push({
-      key: 'category',
-      label: 'ক্যাটাগরি',
-      value: (
-        <>
-          {product.category_slug ? (
-            <Link
-              href={`/categories/${encodeURIComponent(product.category_slug)}`}
-              className="pdp-fact-link"
-            >
-              {product.category_name}
-            </Link>
-          ) : (
-            <span>{product.category_name}</span>
-          )}
-          {product.subcategory_name ? (
-            <span className="pdp-fact-sub"> · {product.subcategory_name}</span>
-          ) : null}
-        </>
-      ),
-    });
-  }
-  if (skuText) {
-    productFacts.push({
-      key: 'sku',
-      label: 'পণ্য কোড',
-      value: <span className="tabular">{skuText}</span>,
-    });
-  }
-  if (savingsAmount > 0) {
-    productFacts.push({
-      key: 'savings',
-      label: 'মূল্য ছাড়',
-      value: (
-        <span className="tabular">
-          {toBanglaDigits(discountPct)}% ছাড়ে {formatCurrency(savingsAmount, currency)} সাশ্রয়
-        </span>
-      ),
-      tone: 'is-accent',
-    });
-  }
 
   function handleOpenReviewsTab(e) {
     e.preventDefault();
@@ -229,20 +179,6 @@ export function ProductDetailClient({
 
               {belowPriceText && <p className="pdp-description">{belowPriceText}</p>}
             </div>
-
-            {productFacts.length > 0 && (
-              <div className="pdp-facts-block" aria-label="পণ্যের প্রয়োজনীয় তথ্য">
-                <div className="pdp-facts-heading">পণ্যের প্রয়োজনীয় তথ্য</div>
-                <dl className="pdp-facts-list">
-                  {productFacts.map((fact) => (
-                    <div key={fact.key} className="pdp-fact-row">
-                      <dt className="pdp-fact-label">{fact.label}</dt>
-                      <dd className={`pdp-fact-value ${fact.tone || ''}`}>{fact.value}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </div>
-            )}
 
             <div className="pdp-action-zone">
               {hasSizes && (

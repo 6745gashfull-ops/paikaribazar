@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import {
   BadgePercent,
   ChevronDown,
@@ -139,7 +139,6 @@ function formatBanglaDate(isoString) {
 }
 
 export function AdminDashboardClient({ initialSettings, initialTab = 'overview' }) {
-  const router = useRouter();
   const pathname = usePathname();
   const [authStatus, setAuthStatus] = useState({
     loading: true,
@@ -171,7 +170,7 @@ export function AdminDashboardClient({ initialSettings, initialTab = 'overview' 
     if (!ADMIN_NAV_BY_KEY[nextTab]) return;
     const href = getAdminTabHref(nextTab);
     if (typeof window !== 'undefined' && window.location.pathname !== href) {
-      router.push(href);
+      window.history.pushState(null, '', href);
     }
   }
   const [overview, setOverview] = useState(null);
