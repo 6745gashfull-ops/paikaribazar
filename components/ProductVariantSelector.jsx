@@ -60,7 +60,7 @@ export function ProductVariantSelector({
               whileTap={{ scale: 0.94 }}
               transition={SPRING_SNAPPY}
               onClick={() => onSelect(vName)}
-              title={vName}
+              aria-label={vName}
             >
               <span className="product-variant-thumb-wrap">
                 <img
@@ -71,7 +71,6 @@ export function ProductVariantSelector({
                   decoding="async"
                 />
               </span>
-              <span className="product-variant-name">{vName}</span>
               {inCartQty > 0 && (
                 <span
                   className="product-variant-badge tabular"

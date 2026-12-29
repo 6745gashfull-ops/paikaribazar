@@ -1,11 +1,10 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
+import { useEffect, useRef, useState } from 'react';
 import { ProductVisual } from './ProductVisual';
-import { EASE_EDITORIAL, SPRING_SNAPPY } from './MotionPrimitives';
 import { toBanglaDigits } from '@/lib/commerce';
+
+const SWIPE_THRESHOLD_PX = 40;
 
 export function ProductImageGallery({
   product,
@@ -14,22 +13,38 @@ export function ProductImageGallery({
   onIndexChange,
   onVariantSlideSelect,
 }) {
+  const viewerRef = useRef(null);
   const thumbStripRef = useRef(null);
+  const dragStateRef = useRef({
+    active: false,
+    pointerId: null,
+    startX: 0,
+    startY: 0,
+    lockedAxis: null,
+  });
+
+  const [dragOffsetPx, setDragOffsetPx] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
+
   const safeCount = slides.length;
   const clampedIndex = safeCount > 0 ? Math.max(0, Math.min(activeIndex, safeCount - 1)) : 0;
-  const activeSlide = safeCount > 0 ? slides[clampedIndex] : null;
   const hasMultiple = safeCount > 1;
 
   useEffect(() => {
     const strip = thumbStripRef.current;
     if (!strip || !hasMultiple) return;
     const activeThumb = strip.querySelector(`[data-thumb-index="${clampedIndex}"]`);
-    if (activeThumb && typeof activeThumb.scrollIntoView === 'function') {
-      activeThumb.scrollIntoView({
-        behavior: 'smooth',
-        inline: 'nearest',
-        block: 'nearest',
-      });
+    if (!activeThumb) return;
+
+    const thumbLeft = activeThumb.offsetLeft;
+    const thumbRight = thumbLeft + activeThumb.offsetWidth;
+    const viewLeft = strip.scrollLeft;
+    const viewRight = viewLeft + strip.clientWidth;
+
+    if (thumbLeft < viewLeft) {
+      strip.scrollTo({ left: Math.max(0, thumbLeft - 8), behavior: 'smooth' });
+    } else if (thumbRight > viewRight) {
+      strip.scrollTo({ left: thumbRight - strip.clientWidth + 8, behavior: 'smooth' });
     }
   }, [clampedIndex, hasMultiple]);
 
@@ -56,10 +71,94 @@ export function ProductImageGallery({
     }
   }
 
+  function handlePointerDown(e) {
+    if (!hasMultiple) return;
+    if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+    dragStateRef.current = {
+      active: true,
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      lockedAxis: null,
+    };
+    setDragOffsetPx(0);
+    setIsDragging(false);
+  }
+
+  function handlePointerMove(e) {
+    const state = dragStateRef.current;
+    if (!state.active || state.pointerId !== e.pointerId) return;
+
+    const dx = e.clientX - state.startX;
+    const dy = e.clientY - state.startY;
+
+    if (!state.lockedAxis) {
+      if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+      if (Math.abs(dy) > Math.abs(dx)) {
+        state.active = false;
+        state.pointerId = null;
+        return;
+      }
+      state.lockedAxis = 'x';
+      setIsDragging(true);
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore capture errors on synthetic pointers
+      }
+    }
+
+    if (state.lockedAxis === 'x') {
+      const atFirstPullingRight = clampedIndex === 0 && dx > 0;
+      const atLastPullingLeft = clampedIndex === safeCount - 1 && dx < 0;
+      const adjustedDx = atFirstPullingRight || atLastPullingLeft ? dx * 0.35 : dx;
+      setDragOffsetPx(adjustedDx);
+    }
+  }
+
+  function finishDrag(e) {
+    const state = dragStateRef.current;
+    if (!state.active || (e && state.pointerId !== e.pointerId)) return;
+
+    const dx = e ? e.clientX - state.startX : dragOffsetPx;
+    const wasHorizontal = state.lockedAxis === 'x';
+
+    dragStateRef.current = {
+      active: false,
+      pointerId: null,
+      startX: 0,
+      startY: 0,
+      lockedAxis: null,
+    };
+
+    if (wasHorizontal && e) {
+      try {
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // Ignore release errors
+      }
+    }
+
+    setIsDragging(false);
+    setDragOffsetPx(0);
+
+    if (!wasHorizontal) return;
+    const viewerWidth = viewerRef.current?.clientWidth || 320;
+    const threshold = Math.min(SWIPE_THRESHOLD_PX, Math.max(24, viewerWidth * 0.14));
+
+    if (dx <= -threshold && clampedIndex < safeCount - 1) {
+      goToSlide(clampedIndex + 1);
+    } else if (dx >= threshold && clampedIndex > 0) {
+      goToSlide(clampedIndex - 1);
+    }
+  }
+
   if (safeCount === 0) {
     return (
       <div className="pdp-gallery-wrap">
-        <div className="pdp-media-frame">
+        <div className="pdp-media-frame pdp-gallery-viewer">
           <ProductVisual
             product={product}
             priority
@@ -70,6 +169,8 @@ export function ProductImageGallery({
     );
   }
 
+  const trackTransform = `translate3d(calc(${-clampedIndex * 100}% + ${dragOffsetPx}px), 0, 0)`;
+
   return (
     <div
       className="pdp-gallery-wrap"
@@ -77,103 +178,81 @@ export function ProductImageGallery({
       onKeyDown={handleKeyDown}
       aria-label={`${product?.name || 'পণ্য'} এর ছবির গ্যালারি`}
     >
-      <div className="pdp-media-frame pdp-gallery-viewer">
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div
-            key={activeSlide.id || clampedIndex}
-            className="pdp-gallery-slide"
-            initial={{ opacity: 0.35, scale: 0.985 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0.25, scale: 0.99 }}
-            transition={{ duration: 0.24, ease: EASE_EDITORIAL }}
-          >
-            <img
-              src={activeSlide.image_url}
-              alt={
-                activeSlide.isMain
-                  ? product?.name || 'পণ্যের ছবি'
-                  : `${product?.name || 'পণ্য'} — ${activeSlide.variantName}`
-              }
-              className="pdp-gallery-img"
-              loading={clampedIndex === 0 ? 'eager' : 'lazy'}
-              decoding="async"
-            />
-          </motion.div>
-        </AnimatePresence>
-
-        {hasMultiple && (
-          <>
-            <button
-              type="button"
-              className="pdp-gallery-nav is-prev"
-              onClick={() => goToSlide(clampedIndex - 1)}
-              aria-label="আগের ছবি দেখুন"
-            >
-              <ChevronLeft size={19} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className="pdp-gallery-nav is-next"
-              onClick={() => goToSlide(clampedIndex + 1)}
-              aria-label="পরের ছবি দেখুন"
-            >
-              <ChevronRight size={19} aria-hidden="true" />
-            </button>
-
-            <span className="pdp-gallery-counter tabular" aria-live="polite">
-              {toBanglaDigits(clampedIndex + 1)} / {toBanglaDigits(safeCount)}
-            </span>
-
-            {!activeSlide.isMain && activeSlide.variantName && (
-              <span className="pdp-gallery-variant-tag">
-                {activeSlide.variantName}
-              </span>
-            )}
-          </>
-        )}
+      <div ref={viewerRef} className="pdp-media-frame pdp-gallery-viewer">
+        <div
+          className={`pdp-gallery-track ${isDragging ? 'is-dragging' : ''}`}
+          style={{
+            transform: trackTransform,
+            transition: isDragging ? 'none' : 'transform 0.3s cubic-bezier(0.22, 1, 0.36, 1)',
+          }}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={finishDrag}
+          onPointerCancel={finishDrag}
+        >
+          {slides.map((slide, idx) => (
+            <div key={slide.id || idx} className="pdp-gallery-slide">
+              <img
+                src={slide.image_url}
+                alt={
+                  slide.isMain
+                    ? product?.name || 'পণ্যের ছবি'
+                    : `${product?.name || 'পণ্য'} — ${slide.variantName}`
+                }
+                className="pdp-gallery-img"
+                loading={idx === 0 ? 'eager' : 'lazy'}
+                decoding="async"
+                draggable={false}
+              />
+            </div>
+          ))}
+        </div>
       </div>
 
       {hasMultiple && (
-        <div
-          ref={thumbStripRef}
-          className="pdp-thumb-strip"
-          role="listbox"
-          aria-label="সকল ছবি"
-        >
-          {slides.map((slide, idx) => {
-            const isActive = idx === clampedIndex;
-            return (
-              <motion.button
-                key={slide.id || idx}
-                type="button"
-                role="option"
-                aria-selected={isActive}
-                data-thumb-index={idx}
-                className={`pdp-thumb-btn ${isActive ? 'is-active' : ''}`}
-                whileTap={{ scale: 0.94 }}
-                transition={SPRING_SNAPPY}
-                onClick={() => goToSlide(idx)}
-                title={slide.isMain ? 'মূল ছবি' : slide.variantName}
-                aria-label={
-                  slide.isMain
-                    ? 'মূল ছবি দেখুন'
-                    : `${slide.variantName} কালারের ছবি দেখুন`
-                }
-              >
-                <img
-                  src={slide.image_url}
-                  alt={slide.isMain ? 'মূল ছবি' : slide.variantName}
-                  className="pdp-thumb-img"
-                  loading="lazy"
-                  decoding="async"
-                />
-                {!slide.isMain && slide.variantName && (
-                  <span className="pdp-thumb-label">{slide.variantName}</span>
-                )}
-              </motion.button>
-            );
-          })}
-        </div>
+        <>
+          <div className="pdp-gallery-meta">
+            <span className="pdp-gallery-meta-counter tabular" aria-live="polite">
+              {toBanglaDigits(clampedIndex + 1)} / {toBanglaDigits(safeCount)}
+            </span>
+          </div>
+
+          <div
+            ref={thumbStripRef}
+            className="pdp-thumb-strip"
+            role="listbox"
+            aria-label="সকল ছবি"
+          >
+            {slides.map((slide, idx) => {
+              const isActive = idx === clampedIndex;
+              return (
+                <button
+                  key={slide.id || idx}
+                  type="button"
+                  role="option"
+                  aria-selected={isActive}
+                  data-thumb-index={idx}
+                  className={`pdp-thumb-btn ${isActive ? 'is-active' : ''}`}
+                  onClick={() => goToSlide(idx)}
+                  aria-label={
+                    slide.isMain
+                      ? 'মূল ছবি দেখুন'
+                      : `${slide.variantName} কালারের ছবি দেখুন`
+                  }
+                >
+                  <img
+                    src={slide.image_url}
+                    alt={slide.isMain ? 'মূল ছবি' : slide.variantName}
+                    className="pdp-thumb-img"
+                    loading="lazy"
+                    decoding="async"
+                    draggable={false}
+                  />
+                </button>
+              );
+            })}
+          </div>
+        </>
       )}
     </div>
   );
