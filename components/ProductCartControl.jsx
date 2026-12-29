@@ -5,13 +5,21 @@ import { Minus, Plus, ShoppingCart } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useCart } from './CartContext';
 import { SPRING_SNAPPY } from './MotionPrimitives';
-import { normalizeSizeValue, parseProductSizes, toBanglaDigits } from '@/lib/commerce';
+import {
+  normalizeSizeValue,
+  normalizeVariantName,
+  parseProductSizes,
+  parseProductVariants,
+  toBanglaDigits,
+} from '@/lib/commerce';
 
 export function ProductCartControl({
   product,
   href = '',
   selectedSize = null,
+  selectedVariant = '',
   onMissingSize = null,
+  onMissingVariant = null,
   addLabel = 'অর্ডার করুন',
   mobileAddLabel = 'অর্ডার করুন',
 }) {
@@ -22,21 +30,38 @@ export function ProductCartControl({
   const hasSizes = availableSizes.length > 0;
   const cleanSelectedSize = hasSizes ? normalizeSizeValue(selectedSize) : null;
 
+  const availableVariants = parseProductVariants(product?.variants);
+  const hasVariants = availableVariants.length > 0;
+  const cleanSelectedVariant = hasVariants ? normalizeVariantName(selectedVariant) : '';
+  const selectedVariantObj = hasVariants && cleanSelectedVariant
+    ? availableVariants.find((v) => v.name.toLowerCase() === cleanSelectedVariant.toLowerCase()) || null
+    : null;
+
   const totalQtyForProduct = items.reduce(
     (sum, i) =>
       Number(i.id) === Number(product?.id) ? sum + (Number(i.quantity) || 0) : sum,
     0
   );
 
-  const cartItem = hasSizes
-    ? cleanSelectedSize !== null
-      ? items.find(
-          (i) =>
-            Number(i.id) === Number(product?.id) &&
-            normalizeSizeValue(i.size) === cleanSelectedSize
-        )
-      : null
-    : items.find((i) => Number(i.id) === Number(product?.id));
+  const cartItem =
+    (hasVariants && !selectedVariantObj) || (hasSizes && cleanSelectedSize === null)
+      ? null
+      : items.find((i) => {
+          if (Number(i.id) !== Number(product?.id)) return false;
+          if (hasVariants) {
+            if (
+              normalizeVariantName(i.variant_name).toLowerCase() !==
+              selectedVariantObj.name.toLowerCase()
+            ) {
+              return false;
+            }
+          }
+          if (hasSizes) {
+            if (normalizeSizeValue(i.size) !== cleanSelectedSize) return false;
+          }
+          return true;
+        });
+
   const qty = cartItem ? Number(cartItem.quantity) || 0 : 0;
 
   if (outOfStock) {
@@ -68,14 +93,28 @@ export function ProductCartControl({
   }
 
   function handleAddClick() {
+    if (hasVariants && !selectedVariantObj) {
+      if (typeof onMissingVariant === 'function') onMissingVariant();
+      return;
+    }
     if (hasSizes && (cleanSelectedSize === null || !availableSizes.includes(cleanSelectedSize))) {
       if (typeof onMissingSize === 'function') onMissingSize();
       return;
     }
-    addItem(product, 1, false, hasSizes ? cleanSelectedSize : undefined);
+    addItem(
+      product,
+      1,
+      false,
+      hasSizes ? cleanSelectedSize : undefined,
+      selectedVariantObj ? selectedVariantObj.name : undefined
+    );
   }
 
   const reachedMaxStock = totalQtyForProduct >= maxStock;
+  const labelParts = [
+    selectedVariantObj ? `কালার ${selectedVariantObj.name}` : '',
+    cleanSelectedSize !== null ? `সাইজ ${cleanSelectedSize}` : '',
+  ].filter(Boolean);
 
   return (
     <AnimatePresence mode="wait" initial={false}>
@@ -84,7 +123,7 @@ export function ProductCartControl({
           key="stepper"
           className="card-qty-stepper"
           role="group"
-          aria-label={`${product.name}${cleanSelectedSize ? ` (সাইজ ${cleanSelectedSize})` : ''} এর কার্ট পরিমাণ`}
+          aria-label={`${product.name}${labelParts.length ? ` (${labelParts.join(', ')})` : ''} এর কার্ট পরিমাণ`}
           initial={{ opacity: 0, scale: 0.96 }}
           animate={{ opacity: 1, scale: 1 }}
           exit={{ opacity: 0, scale: 0.96 }}
@@ -99,7 +138,8 @@ export function ProductCartControl({
                 product.id,
                 qty - 1,
                 hasSizes ? cleanSelectedSize : undefined,
-                cartItem?.lineKey || ''
+                cartItem?.lineKey || '',
+                selectedVariantObj ? selectedVariantObj.name : undefined
               )
             }
             aria-label={`${product.name} এর পরিমাণ কমান`}
@@ -125,7 +165,8 @@ export function ProductCartControl({
                 product.id,
                 qty + 1,
                 hasSizes ? cleanSelectedSize : undefined,
-                cartItem?.lineKey || ''
+                cartItem?.lineKey || '',
+                selectedVariantObj ? selectedVariantObj.name : undefined
               )
             }
             aria-label={`${product.name} এর পরিমাণ বাড়ান`}

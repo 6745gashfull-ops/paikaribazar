@@ -1809,6 +1809,14 @@ export function AdminDashboardClient({ initialSettings, initialTab = 'overview' 
                               </div>
                               <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
                                 <span style={{ fontWeight: 600 }}>{p.name}</span>
+                                {Array.isArray(p.variants) && p.variants.length > 0 && (
+                                  <span
+                                    className="tabular"
+                                    style={{ fontSize: '11.5px', color: 'var(--accent)' }}
+                                  >
+                                    কালার: {toBanglaDigits(p.variants.length)}টি ({p.variants.map((v) => v.name).join(', ')})
+                                  </span>
+                                )}
                                 {Array.isArray(p.sizes) && p.sizes.length > 0 && (
                                   <span
                                     className="tabular"
@@ -3803,9 +3811,6 @@ function ReferralPayoutModal({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.18 }}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
     >
       <motion.div
         className="modal-card"
@@ -4087,16 +4092,32 @@ function OrderRowGroup({
                   </h4>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                     {(order.items || []).map((li, idx) => (
-                      <div key={li.id || `${li.product_id}-${li.size || 'nosize'}-${idx}`} className="summary-row">
-                        <span>
-                          {li.product_name}
-                          {li.size ? (
-                            <span className="order-item-size-tag tabular">
-                              {' '}
-                              (সাইজ: {toBanglaDigits(li.size)})
-                            </span>
-                          ) : null}{' '}
-                          × {toBanglaDigits(li.quantity)}
+                      <div key={li.id || `${li.product_id}-${li.variant_name || 'novar'}-${li.size || 'nosize'}-${idx}`} className="summary-row order-item-row-with-thumb">
+                        <span className="order-item-label-with-thumb">
+                          {li.variant_image_url && (
+                            <img
+                              src={li.variant_image_url}
+                              alt={li.variant_name || li.product_name}
+                              className="order-item-variant-thumb"
+                              loading="lazy"
+                            />
+                          )}
+                          <span>
+                            {li.product_name}
+                            {li.variant_name ? (
+                              <span className="order-item-variant-tag">
+                                {' '}
+                                (কালার: {li.variant_name})
+                              </span>
+                            ) : null}
+                            {li.size ? (
+                              <span className="order-item-size-tag tabular">
+                                {' '}
+                                (সাইজ: {toBanglaDigits(li.size)})
+                              </span>
+                            ) : null}{' '}
+                            × {toBanglaDigits(li.quantity)}
+                          </span>
                         </span>
                         <span className="tabular">
                           {formatCurrency(li.line_total, currencySymbol)}

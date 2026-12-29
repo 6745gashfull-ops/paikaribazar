@@ -115,8 +115,8 @@ export function CartProvider({ children }) {
     }
   }, []);
 
-  const startDirectOrder = useCallback((product, quantity = 1, size = undefined) => {
-    const built = buildDirectOrderItem(product, size, quantity);
+  const startDirectOrder = useCallback((product, quantity = 1, size = undefined, variantName = undefined) => {
+    const built = buildDirectOrderItem(product, size, quantity, variantName);
     if (!built) return false;
     dispatchDirect({ type: 'SET', item: built });
     try {
@@ -151,14 +151,14 @@ export function CartProvider({ children }) {
       isDrawerOpen,
       openDrawer: () => setDrawerOpen(true),
       closeDrawer: () => setDrawerOpen(false),
-      addItem: (product, quantity = 1, openCart = false, size = undefined) => {
-        dispatch({ type: 'ADD', product, quantity, size });
+      addItem: (product, quantity = 1, openCart = false, size = undefined, variantName = undefined) => {
+        dispatch({ type: 'ADD', product, quantity, size, variant_name: variantName });
         if (openCart) setDrawerOpen(true);
       },
-      setQuantity: (id, quantity, size = undefined, lineKey = '') =>
-        dispatch({ type: 'SET_QTY', id, quantity, size, lineKey }),
-      removeItem: (id, size = undefined, lineKey = '') =>
-        dispatch({ type: 'REMOVE', id, size, lineKey }),
+      setQuantity: (id, quantity, size = undefined, lineKey = '', variantName = undefined) =>
+        dispatch({ type: 'SET_QTY', id, quantity, size, lineKey, variant_name: variantName }),
+      removeItem: (id, size = undefined, lineKey = '', variantName = undefined) =>
+        dispatch({ type: 'REMOVE', id, size, lineKey, variant_name: variantName }),
       clearCart: () => dispatch({ type: 'CLEAR' }),
       startDirectOrder,
       setDirectOrderQuantity,

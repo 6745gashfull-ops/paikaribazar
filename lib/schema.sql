@@ -96,6 +96,7 @@ CREATE TABLE IF NOT EXISTS products (
   compare_at_price NUMERIC(12, 2) DEFAULT NULL CHECK (compare_at_price IS NULL OR compare_at_price >= 0),
   stock INTEGER NOT NULL DEFAULT 0 CHECK (stock >= 0),
   sizes JSONB NOT NULL DEFAULT '[]'::jsonb,
+  variants JSONB NOT NULL DEFAULT '[]'::jsonb,
   image_url TEXT NOT NULL DEFAULT '',
   is_featured BOOLEAN NOT NULL DEFAULT FALSE,
   is_active BOOLEAN NOT NULL DEFAULT TRUE,
@@ -130,6 +131,8 @@ CREATE TABLE IF NOT EXISTS order_items (
   product_id INTEGER REFERENCES products(id) ON DELETE SET NULL,
   product_name VARCHAR(160) NOT NULL,
   size INTEGER DEFAULT NULL,
+  variant_name TEXT NOT NULL DEFAULT '',
+  variant_image_url TEXT NOT NULL DEFAULT '',
   unit_price NUMERIC(12, 2) NOT NULL DEFAULT 0 CHECK (unit_price >= 0),
   quantity INTEGER NOT NULL CHECK (quantity > 0),
   line_total NUMERIC(12, 2) NOT NULL DEFAULT 0 CHECK (line_total >= 0)

@@ -1,6 +1,5 @@
 'use client';
 
-import { useEffect } from 'react';
 import { Printer, X } from 'lucide-react';
 import { motion } from 'motion/react';
 import { EASE_EDITORIAL } from './MotionPrimitives';
@@ -26,14 +25,6 @@ function formatInvoiceDate(isoString) {
 }
 
 export function AdminInvoiceModal({ order, settings, currencySymbol = '৳', onClose }) {
-  useEffect(() => {
-    function handleKey(e) {
-      if (e.key === 'Escape') onClose();
-    }
-    document.addEventListener('keydown', handleKey);
-    return () => document.removeEventListener('keydown', handleKey);
-  }, [onClose]);
-
   if (!order) return null;
 
   const siteName = settings?.site_name || 'পাইকারি বাজার';
@@ -53,9 +44,6 @@ export function AdminInvoiceModal({ order, settings, currencySymbol = '৳', onC
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.18 }}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
     >
       <motion.div
         className="modal-card invoice-modal-card"
@@ -156,6 +144,11 @@ export function AdminInvoiceModal({ order, settings, currencySymbol = '৳', onC
                   <td className="tabular">{toBanglaDigits(idx + 1)}</td>
                   <td>
                     {item.product_name}
+                    {item.variant_name ? (
+                      <span style={{ marginLeft: '6px', fontSize: '12px', color: 'var(--ink-muted)' }}>
+                        (কালার: {item.variant_name})
+                      </span>
+                    ) : null}
                     {item.size ? (
                       <span className="tabular" style={{ marginLeft: '6px', fontSize: '12px', color: 'var(--ink-muted)' }}>
                         (সাইজ: {toBanglaDigits(item.size)})

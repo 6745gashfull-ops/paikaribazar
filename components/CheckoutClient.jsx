@@ -105,6 +105,7 @@ export function CheckoutClient({ settings, isDirectMode = false }) {
             product_id: item.id,
             quantity: item.quantity,
             size: item.size ?? null,
+            variant_name: item.variant_name || '',
           })),
         }),
       });
@@ -139,6 +140,7 @@ export function CheckoutClient({ settings, isDirectMode = false }) {
         product_id: item.id,
         quantity: item.quantity,
         size: item.size ?? null,
+        variant_name: item.variant_name || '',
         expected_price: item.price,
       })),
     };
@@ -265,9 +267,10 @@ export function CheckoutClient({ settings, isDirectMode = false }) {
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '18px' }}>
               {(receipt.items || []).map((item, idx) => (
-                <div key={item.id || `${item.product_id}-${item.size || 'nosize'}-${idx}`} className="summary-row">
+                <div key={item.id || `${item.product_id}-${item.variant_name || 'novar'}-${item.size || 'nosize'}-${idx}`} className="summary-row">
                   <span>
                     {item.product_name}
+                    {item.variant_name ? ` (কালার: ${item.variant_name})` : ''}
                     {item.size != null ? ` (সাইজ: ${toBanglaDigits(item.size)})` : ''} × {toBanglaDigits(item.quantity)}
                   </span>
                   <span className="tabular">{formatCurrency(item.line_total, currency)}</span>
@@ -529,13 +532,17 @@ export function CheckoutClient({ settings, isDirectMode = false }) {
               </h2>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                {activeItems.map((item, idx) => (
+                {activeItems.map((item, idx) => {
+                  const thumbProduct = item.variant_image_url
+                    ? { ...item, image_url: item.variant_image_url }
+                    : item;
+                  return (
                   <div
-                    key={item.lineKey || `${item.id}-${item.size || 'nosize'}-${idx}`}
+                    key={item.lineKey || `${item.id}-${item.variant_name || 'novar'}-${item.size || 'nosize'}-${idx}`}
                     className="cart-item-row"
                   >
                     <div className="cart-item-thumb">
-                      <ProductVisual product={item} compact sizes="78px" />
+                      <ProductVisual product={thumbProduct} compact sizes="78px" />
                     </div>
                     <div className="cart-item-info">
                       <div className="cart-item-top">
@@ -545,6 +552,11 @@ export function CheckoutClient({ settings, isDirectMode = false }) {
                         </span>
                       </div>
                       <div className="cart-item-meta-line">
+                        {item.variant_name && (
+                          <span className="cart-item-variant-badge">
+                            কালার: {item.variant_name}
+                          </span>
+                        )}
                         {item.size != null && (
                           <span className="cart-item-size-badge tabular">
                             সাইজ: {toBanglaDigits(item.size)}
@@ -600,7 +612,8 @@ export function CheckoutClient({ settings, isDirectMode = false }) {
                       )}
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
 
               <div className="coupon-apply-box">

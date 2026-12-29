@@ -14,16 +14,21 @@ import {
 import { AnimatePresence, motion } from 'motion/react';
 import { useCart } from './CartContext';
 import { ProductVisual } from './ProductVisual';
+import { ProductImageGallery } from './ProductImageGallery';
+import { ProductVariantSelector } from './ProductVariantSelector';
 import { ProductCartControl } from './ProductCartControl';
 import { ProductSizeSelector } from './ProductSizeSelector';
 import { StarRating } from './StarRating';
 import { ProductReviewsSection } from './ProductReviewsSection';
 import { EASE_EDITORIAL, FadeInView, SPRING_SNAPPY, VIEWPORT_ONCE } from './MotionPrimitives';
 import {
+  buildProductGallery,
   formatBanglaRating,
   formatCurrency,
   getDiscountPercent,
+  normalizeVariantName,
   parseProductSizes,
+  parseProductVariants,
   toBanglaDigits,
 } from '@/lib/commerce';
 
@@ -39,6 +44,13 @@ export function ProductDetailClient({
   const maxStock = Math.max(0, Number(product.stock) || 0);
   const availableSizes = parseProductSizes(product?.sizes);
   const hasSizes = availableSizes.length > 0;
+  const availableVariants = parseProductVariants(product?.variants);
+  const hasVariants = availableVariants.length > 0;
+  const gallerySlides = buildProductGallery(product);
+
+  const [activeSlideIndex, setActiveSlideIndex] = useState(0);
+  const [selectedVariant, setSelectedVariant] = useState('');
+  const [variantError, setVariantError] = useState('');
   const [selectedSize, setSelectedSize] = useState(null);
   const [sizeError, setSizeError] = useState('');
   const [activeTab, setActiveTab] = useState('description');
@@ -54,6 +66,44 @@ export function ProductDetailClient({
   const lowStock = !outOfStock && maxStock <= 5;
 
   const cartItemsForProduct = items.filter((i) => Number(i.id) === Number(product.id));
+  const cartItemsForSelectedVariant =
+    hasVariants && selectedVariant
+      ? cartItemsForProduct.filter(
+          (i) =>
+            normalizeVariantName(i.variant_name).toLowerCase() ===
+            normalizeVariantName(selectedVariant).toLowerCase()
+        )
+      : cartItemsForProduct;
+
+  function handleSelectVariant(variantName, { jumpGallery = true } = {}) {
+    const clean = normalizeVariantName(variantName);
+    setSelectedVariant(clean);
+    setVariantError('');
+    if (jumpGallery && clean) {
+      const targetIdx = gallerySlides.findIndex(
+        (s) => !s.isMain && normalizeVariantName(s.variantName).toLowerCase() === clean.toLowerCase()
+      );
+      if (targetIdx >= 0) {
+        setActiveSlideIndex(targetIdx);
+      }
+    }
+  }
+
+  function scrollToMissingVariant() {
+    setVariantError('অনুগ্রহ করে আগে একটি কালার নির্বাচন করুন।');
+    const el = document.getElementById(`pdp-variant-${product.id}-group`);
+    if (el && typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }
+
+  function scrollToMissingSize() {
+    setSizeError('অনুগ্রহ করে আগে একটি সাইজ নির্বাচন করুন।');
+    const el = document.getElementById(`pdp-size-${product.id}-group`);
+    if (el && typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }
 
   function handleOpenReviewsTab(e) {
     e.preventDefault();
@@ -66,15 +116,20 @@ export function ProductDetailClient({
 
   function handleOrderNow() {
     if (outOfStock) return;
-    if (hasSizes && (selectedSize === null || !availableSizes.includes(selectedSize))) {
-      setSizeError('অনুগ্রহ করে আগে একটি সাইজ নির্বাচন করুন।');
-      const sizeGroup = document.getElementById(`pdp-size-${product.id}-group`);
-      if (sizeGroup && typeof sizeGroup.scrollIntoView === 'function') {
-        sizeGroup.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
+    if (hasVariants && !availableVariants.some((v) => v.name.toLowerCase() === selectedVariant.toLowerCase())) {
+      scrollToMissingVariant();
       return;
     }
-    const ok = startDirectOrder(product, 1, hasSizes ? selectedSize : undefined);
+    if (hasSizes && (selectedSize === null || !availableSizes.includes(selectedSize))) {
+      scrollToMissingSize();
+      return;
+    }
+    const ok = startDirectOrder(
+      product,
+      1,
+      hasSizes ? selectedSize : undefined,
+      hasVariants ? selectedVariant : undefined
+    );
     if (ok) {
       router.push('/checkout?mode=direct');
     }
@@ -101,15 +156,17 @@ export function ProductDetailClient({
 
         <div className="pdp-grid">
           <motion.div
-            className="pdp-media-frame"
+            className="pdp-media-col"
             initial={{ opacity: 0, scale: 0.97 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ duration: 0.5, ease: EASE_EDITORIAL }}
           >
-            <ProductVisual
+            <ProductImageGallery
               product={product}
-              priority
-              sizes="(max-width: 1080px) 100vw, 56vw"
+              slides={gallerySlides}
+              activeIndex={activeSlideIndex}
+              onIndexChange={setActiveSlideIndex}
+              onVariantSlideSelect={(vName) => handleSelectVariant(vName, { jumpGallery: false })}
             />
           </motion.div>
 
@@ -181,11 +238,22 @@ export function ProductDetailClient({
             </div>
 
             <div className="pdp-action-zone">
+              {hasVariants && (
+                <ProductVariantSelector
+                  variants={availableVariants}
+                  selectedVariant={selectedVariant}
+                  cartItemsForProduct={cartItemsForProduct}
+                  error={variantError}
+                  idPrefix={`pdp-variant-${product.id}`}
+                  onSelect={(vName) => handleSelectVariant(vName, { jumpGallery: true })}
+                />
+              )}
+
               {hasSizes && (
                 <ProductSizeSelector
                   sizes={availableSizes}
                   selectedSize={selectedSize}
-                  cartItemsForProduct={cartItemsForProduct}
+                  cartItemsForProduct={cartItemsForSelectedVariant}
                   error={sizeError}
                   idPrefix={`pdp-size-${product.id}`}
                   onSelect={(sz) => {
@@ -205,9 +273,11 @@ export function ProductDetailClient({
                     <ProductCartControl
                       product={product}
                       selectedSize={selectedSize}
+                      selectedVariant={selectedVariant}
                       addLabel="কার্টে যোগ করুন"
                       mobileAddLabel="কার্টে যোগ করুন"
-                      onMissingSize={() => setSizeError('অনুগ্রহ করে আগে একটি সাইজ নির্বাচন করুন।')}
+                      onMissingVariant={scrollToMissingVariant}
+                      onMissingSize={scrollToMissingSize}
                     />
                   </div>
                   <motion.button

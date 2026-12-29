@@ -1,17 +1,19 @@
 'use client';
 
-import { useState } from 'react';
-import { Plus, X } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Plus, Trash2, X } from 'lucide-react';
 import { motion } from 'motion/react';
 import { EASE_EDITORIAL } from './MotionPrimitives';
 import { buildAdminHeaders } from '@/lib/adminClient';
 import {
   hasNonAsciiChars,
   parseProductSizes,
+  parseProductVariants,
   slugify,
   toBanglaDigits,
   validateAsciiSlugInput,
   validateProductSizesInput,
+  validateProductVariantsInput,
 } from '@/lib/commerce';
 import { AdminImageUploadField } from './AdminImageUploadField';
 
@@ -52,6 +54,23 @@ export function AdminProductModal({
   const [sizeInput, setSizeInput] = useState('');
   const [sizeError, setSizeError] = useState('');
   const [imageUrl, setImageUrl] = useState(product?.image_url || '');
+  const [variants, setVariants] = useState(() =>
+    parseProductVariants(product?.variants).map((v, idx) => ({
+      uid: `existing-${idx}-${Date.now()}`,
+      name: v.name,
+      image_url: v.image_url,
+    }))
+  );
+  const [variantError, setVariantError] = useState('');
+  const variantSeqRef = useRef(0);
+  const initialSavedUrlsRef = useRef(
+    new Set(
+      [
+        String(product?.image_url || '').trim(),
+        ...parseProductVariants(product?.variants).map((v) => String(v.image_url || '').trim()),
+      ].filter(Boolean)
+    )
+  );
   const [shortDescription, setShortDescription] = useState(product?.short_description || '');
   const [description, setDescription] = useState(product?.description || '');
   const [isFeatured, setIsFeatured] = useState(Boolean(product?.is_featured));
@@ -83,6 +102,55 @@ export function AdminProductModal({
   function handleRemoveSize(sizeToRemove) {
     setSizes((prev) => prev.filter((s) => s !== sizeToRemove));
     setSizeError('');
+  }
+
+  function cleanupDraftImageIfUnsaved(url) {
+    const clean = String(url || '').trim();
+    if (!clean || initialSavedUrlsRef.current.has(clean)) return;
+    fetch('/api/admin/delete-image', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: buildAdminHeaders(token, { 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ url: clean }),
+    }).catch(() => {});
+  }
+
+  function handleAddVariant() {
+    if (variants.length >= 20) {
+      setVariantError('একটি পণ্যে সর্বোচ্চ ২০টি কালার ভ্যারিয়েন্ট যোগ করা যাবে।');
+      return;
+    }
+    variantSeqRef.current += 1;
+    setVariants((prev) => [
+      ...prev,
+      { uid: `new-${variantSeqRef.current}-${Date.now()}`, name: '', image_url: '' },
+    ]);
+    setVariantError('');
+  }
+
+  function handleUpdateVariant(uid, field, value) {
+    setVariants((prev) =>
+      prev.map((item) => (item.uid === uid ? { ...item, [field]: value } : item))
+    );
+    if (variantError) setVariantError('');
+  }
+
+  function handleRemoveVariant(uid) {
+    const target = variants.find((v) => v.uid === uid);
+    if (target?.image_url) {
+      cleanupDraftImageIfUnsaved(target.image_url);
+    }
+    setVariants((prev) => prev.filter((v) => v.uid !== uid));
+    setVariantError('');
+  }
+
+  function handleCancelOrClose() {
+    for (const v of variants) {
+      if (v.image_url) {
+        cleanupDraftImageIfUnsaved(v.image_url);
+      }
+    }
+    onClose();
   }
 
   async function handleSubmit(e) {
@@ -134,6 +202,18 @@ export function AdminProductModal({
       setSizeError('');
     }
 
+    const rawVariants = variants.filter(
+      (v) => String(v.name || '').trim() || String(v.image_url || '').trim()
+    );
+    const variantsCheck = validateProductVariantsInput(
+      rawVariants.map((v) => ({ name: v.name, image_url: v.image_url }))
+    );
+    if (!variantsCheck.ok) {
+      setVariantError(variantsCheck.error);
+      setError(variantsCheck.error);
+      return;
+    }
+
     const payload = {
       name,
       english_name: englishName.trim(),
@@ -145,6 +225,7 @@ export function AdminProductModal({
         parsedCompare !== null ? Math.round(parsedCompare * 100) / 100 : null,
       stock: Math.floor(Number(stock) || 0),
       sizes: finalSizes,
+      variants: variantsCheck.variants,
       image_url: imageUrl.trim(),
       short_description: shortDescription.trim(),
       description,
@@ -192,9 +273,6 @@ export function AdminProductModal({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.18 }}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
     >
       <motion.div
         className="modal-card"
@@ -210,7 +288,7 @@ export function AdminProductModal({
           <button
             type="button"
             className="drawer-close-btn"
-            onClick={onClose}
+            onClick={handleCancelOrClose}
             aria-label="বন্ধ করুন"
           >
             <X size={16} aria-hidden="true" />
@@ -469,17 +547,97 @@ export function AdminProductModal({
 
           <AdminImageUploadField
             id="prod_img_url"
-            label="পণ্যের ছবি"
+            label="পণ্যের মূল ছবি"
             target="product"
             hint={englishName || slug || name}
             value={imageUrl}
             onChange={setImageUrl}
             token={token}
             previewVariant="square"
-            helperText="আপলোড করার সাথে সাথেই ছবি অটোমেটিক উচ্চ-মানের WebP ফরম্যাটে সেভ হবে।"
+            helperText="প্রোডাক্ট কার্ডে এই মূল ছবিটি দেখাবে এবং আপলোডের পর স্বয়ংক্রিয়ভাবে WebP ফরম্যাটে সেভ হবে।"
             onUnauthorized={onUnauthorized}
             onOpenGitHubConfig={onOpenGitHubConfig}
           />
+
+          <div className="field-group admin-variants-section">
+            <div className="admin-variants-header">
+              <div>
+                <span className="field-label" style={{ display: 'block', marginBottom: '2px' }}>
+                  কালার ভ্যারিয়েন্টসমূহ <span className="field-optional">(ঐচ্ছিক)</span>
+                </span>
+                <span style={{ fontSize: '12px', color: 'var(--ink-muted)' }}>
+                  একাধিক কালার থাকলে প্রতিটি কালারের নাম ও ছবি যুক্ত করুন।
+                </span>
+              </div>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={handleAddVariant}
+              >
+                <Plus size={14} aria-hidden="true" />
+                <span>ভ্যারিয়েন্ট যোগ করুন</span>
+              </button>
+            </div>
+
+            {variantError && (
+              <span className="field-error" role="alert">
+                {variantError}
+              </span>
+            )}
+
+            {variants.length > 0 && (
+              <div className="admin-variants-list">
+                {variants.map((variant, idx) => (
+                  <div key={variant.uid} className="admin-variant-card">
+                    <div className="admin-variant-card-head">
+                      <span className="admin-variant-index tabular">
+                        ভ্যারিয়েন্ট {toBanglaDigits(idx + 1)}
+                      </span>
+                      <button
+                        type="button"
+                        className="admin-variant-remove-btn"
+                        onClick={() => handleRemoveVariant(variant.uid)}
+                        aria-label={`ভ্যারিয়েন্ট ${idx + 1} মুছুন`}
+                        title="মুছুন"
+                      >
+                        <Trash2 size={14} aria-hidden="true" />
+                        <span>মুছুন</span>
+                      </button>
+                    </div>
+
+                    <div className="field-group" style={{ marginBottom: '10px' }}>
+                      <label htmlFor={`variant-name-${variant.uid}`} className="field-label">
+                        ভ্যারিয়েন্টের নাম (যেমন: লাল, কালো, নীল) *
+                      </label>
+                      <input
+                        id={`variant-name-${variant.uid}`}
+                        type="text"
+                        className="field-input"
+                        value={variant.name}
+                        onChange={(e) => handleUpdateVariant(variant.uid, 'name', e.target.value)}
+                        placeholder="যেমন: লাল / Red"
+                        maxLength={60}
+                      />
+                    </div>
+
+                    <AdminImageUploadField
+                      id={`variant-img-${variant.uid}`}
+                      label="এই কালারের ছবি *"
+                      target="product"
+                      hint={`${englishName || slug || name || 'product'}-${variant.name || idx + 1}`}
+                      value={variant.image_url}
+                      onChange={(nextUrl) => handleUpdateVariant(variant.uid, 'image_url', nextUrl)}
+                      token={token}
+                      previewVariant="square"
+                      helperText="প্রোডাক্ট পেজে গ্যালারি ও কালার সিলেক্টরে এই ছবিটি দেখাবে।"
+                      onUnauthorized={onUnauthorized}
+                      onOpenGitHubConfig={onOpenGitHubConfig}
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
 
           <div className="field-group">
             <label htmlFor="prod_short_desc" className="field-label">
@@ -546,7 +704,7 @@ export function AdminProductModal({
               borderTop: '1px solid var(--border-subtle)',
             }}
           >
-            <button type="button" className="btn btn-outline" onClick={onClose}>
+            <button type="button" className="btn btn-outline" onClick={handleCancelOrClose}>
               বাতিল
             </button>
             <button type="submit" className="btn btn-primary" disabled={saving}>
